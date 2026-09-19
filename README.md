@@ -6,6 +6,8 @@ LockBlock starts without a main window, immediately enables protection, and stay
 
 It uses `PowerCreateRequest` / `PowerSetRequest` and falls back to `SetThreadExecutionState` only if necessary. It does not simulate mouse movement or keyboard input, requires no administrator rights, and has no third-party dependencies.
 
+LockBlock requires the **.NET 8 Desktop Runtime (x64)**. If it is not installed, download `install-dotnet.ps1` from the same GitHub Release and run it, or install the runtime directly from [Microsoft](https://dotnet.microsoft.com/download/dotnet/8.0).
+
 ## Run and build
 
 Run `LockBlock.exe` directly. Only one instance can run at a time.
@@ -16,19 +18,19 @@ Build with the installed .NET 8 SDK:
 dotnet build
 ```
 
-Create a self-contained single-file Windows x64 executable (or run `publish.bat`):
+Create a compact framework-dependent single-file Windows x64 executable (or run `publish.bat`):
 
 ```powershell
-dotnet publish -c Release -r win-x64 --self-contained true
+dotnet publish -c Release -r win-x64 --self-contained false -o release
 ```
 
-The standalone executable is written to:
+The executable is written to:
 
 ```text
-bin\Release\net8.0-windows\win-x64\publish\LockBlock.exe
+release\LockBlock.exe
 ```
 
-No .NET installation, installer, or administrator rights are needed on the target Windows 10/11 computer.
+The application itself needs no installer or administrator rights. The shared .NET 8 Desktop Runtime must be installed once on the target Windows 10/11 computer; its system-wide installer may request elevation.
 
 The optional startup registration is stored per user at `HKCU\Software\Microsoft\Windows\CurrentVersion\Run` and does not require Task Scheduler or administrator rights. If you move the executable, enable **Start with Windows** again from its new location.
 
