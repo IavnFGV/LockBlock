@@ -20,7 +20,7 @@ for hero in data["heroes"]:
         assert row["timing"] is None or row["timing"] in times, f"{row['id']}: no time {row['timing']}"
 
 quote = lambda text: f"`{text}`" if text else "–"
-out = ["## Новые времена", "Их нужно добавить в `data/timings.json` Делового сада.", "", "| Имя | Секунды | Плавность | Что |", "| --- | --- | --- | --- |"]
+out = ["## Новые времена", "Их нужно добавить в `data/timings.json` Делового сада. Плавностей `in-quad` (t²) и `in-expo` ((2⁷ᵗ − 1) / 127) в движке ещё нет.", "", "| Имя | Секунды | Плавность | Что |", "| --- | --- | --- | --- |"]
 out += [f"| `{name}` | {t['seconds']} | {t['ease']} | {t['note']} |" for name, t in data["timings"].items()]
 out += ["", "## `IH` – герой в каждом значке", "Таблица общая, из Делового сада. Ягода превращается в главную часть рисунка:", "", "| Значок | Ягода становится |", "| --- | --- |"]
 out += [f"| `{icon}` | {what} |" for icon, what in data["icons"].items()]
