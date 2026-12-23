@@ -1,0 +1,153 @@
+<!DOCTYPE html><html lang="ru"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Растение для LockBlock</title>
+<meta name="claude:search" content="Живой макет: четыре растения на выбор для программы, которая не даёт экрану погаснуть. Можно включать защиту, наводить мышь на цветы и значки меню, смотреть значок у часов в мелких размерах.">
+<style>
+@font-face{font-family:Onest;src:url(/*FONT*/);font-weight:100 900}
+:root{--bg:#FBFAF8;--raised:#fff;--ink:#171513;--muted:#635D57;--line:#17151322;--accent:#B53700;--on:#fff}
+:root[data-theme=dark]{--bg:#1D1C1B;--raised:#2A2827;--ink:#F6F3EF;--muted:#B3ABA3;--line:#FFFFFF24;--accent:#FF7A3D;--on:#1D0D04}
+*{box-sizing:border-box;min-width:0}body{margin:0;background:var(--bg);color:var(--ink);font:15px/22px Onest,'Segoe UI',sans-serif}
+main,.bar>div{max-width:1200px;margin:0 auto;padding:0 20px}main{padding-bottom:70px}
+h1{font-size:30px;line-height:36px;margin:28px 0 6px}h2{font-size:20px;line-height:27px;margin:44px 0 4px}h3{font-size:17px;line-height:23px;margin:0}p{margin:0 0 12px;max-width:76ch}.note{font-size:13px;line-height:18px;color:var(--muted)}
+button{font:inherit;color:inherit;background:none;border:0;border-radius:9px;min-height:44px;padding:0 14px;cursor:pointer}button:hover{background:var(--line)}button:focus-visible,a:focus-visible{outline:2px solid var(--accent);outline-offset:1px}
+button[aria-pressed=true]{background:var(--accent);color:var(--on)}canvas{display:block}a{color:var(--accent)}
+.bar{position:sticky;top:0;z-index:5;background:var(--bg);border-bottom:1px solid var(--line)}.bar>div{display:flex;flex-wrap:wrap;gap:2px 14px;padding-block:5px;align-items:center}.bar span{display:flex;flex-wrap:wrap;align-items:center}
+.four{display:grid;grid-template-columns:repeat(auto-fit,minmax(230px,1fr));gap:26px 22px;margin-top:18px}.four canvas{margin:0 auto}.four h3 small{font-weight:400;color:var(--muted);font-size:13px}.four p{margin:6px 0 10px}
+.task{display:flex;border-radius:9px;overflow:hidden;margin:6px 0 10px}.task div{flex:1;display:flex;align-items:center;justify-content:space-evenly;height:62px}
+.turns{display:grid;grid-template-columns:repeat(auto-fit,minmax(210px,1fr));gap:20px;text-align:center}.turns canvas{margin:0 auto}.turns figure{margin:0;border-radius:14px}
+.two{display:grid;grid-template-columns:260px 1fr;gap:34px;margin-top:14px;align-items:start}.menu{background:var(--raised);border:1px solid var(--line);border-radius:12px;padding:6px}.menu button{display:flex;width:100%;gap:12px;align-items:center;padding:0 10px;text-align:left}.menu header{display:flex;gap:10px;align-items:center;font-weight:600;padding:4px 6px}
+.screen{border:10px solid #171513;border-radius:16px;height:340px;position:relative;overflow:hidden;background:#d9e3ea;color:#171513}
+.screen .doc{position:absolute;left:7%;top:28px;width:46%;height:210px;background:#fff;border-radius:8px;padding:16px;font-size:13px}.screen .doc i{display:block;height:8px;border-radius:4px;background:#17151322;margin:11px 0}
+.screen .tray{position:absolute;inset:auto 0 0;height:42px;background:#1b1b1f;color:#fff;display:flex;justify-content:flex-end;align-items:center;gap:12px;padding:0 14px;font-size:13px}
+.hint{position:absolute;right:14px;bottom:54px;background:#fff;border-radius:14px;box-shadow:0 6px 24px #0004;padding:10px 16px 10px 6px;display:flex;align-items:center;gap:4px;width:270px;font-size:15px;line-height:20px}.hint small{color:#635D57;font-size:13px;line-height:17px;display:block}
+.dark{position:absolute;inset:0;background:#000;opacity:0;pointer-events:none}
+table{border-collapse:collapse;width:100%;margin-top:10px}td,th{text-align:left;padding:9px 14px 9px 0;border-bottom:1px solid var(--line);vertical-align:top}.scroll{overflow-x:auto}.scroll table{min-width:640px}
+@media(max-width:760px){.two{grid-template-columns:minmax(0,1fr)}.screen .doc{width:80%;height:130px}.bar{position:static}}
+</style></head><body>
+<div class="bar"><div><span id="plants"></span><span id="speed"></span><span><button id="theme" aria-pressed="false">Тёмная тема</button><button id="still" aria-pressed="false">Без анимации</button></span></div></div>
+<main>
+<h1>Что вырастет из LockBlock</h1>
+<p>Четыре растения на выбор. Включайте и выключайте защиту: главное, чтобы состояние читалось по значку у часов. Наведите мышь на растение, чтобы оно ожило. Это макет, кода программы здесь нет.</p>
+<button id="power" aria-pressed="true">Защита включена</button>
+<div class="four" id="four"></div>
+<h2 id="t-title"></h2><p>Так растение оживает в шапке окна, по очереди. Наведите мышь на любое движение или нажмите на него.</p>
+<button id="all" aria-pressed="false">Показать все сразу</button><div class="turns" id="turns"></div>
+<h2>Меню и сцена</h2><p>Наведите мышь на строку меню: значок соберётся в растение, а герой перетечёт из своей части рисунка. Первая строка включает и выключает защиту, подсказка у часов это показывает.</p>
+<div class="two"><div class="menu" id="menu"></div><div><div class="screen"><div class="doc"><b>Отчёт за неделю</b><i></i><i style="width:86%"></i><i style="width:93%"></i><i style="width:60%"></i></div><div class="dark" id="dark"></div><div class="hint"><canvas id="hintc"></canvas><div><b id="hintt"></b><small id="hints"></small></div></div><div class="tray"><canvas id="trayc"></canvas><span>14:20</span></div></div>
+<p class="note" style="margin-top:8px">С выключенной защитой экран здесь темнеет через две секунды. В жизни это делает Windows, когда выйдет её время.</p></div></div>
+<h2>Сравнение</h2><div class="scroll"><table id="cmp"></table></div>
+<p class="note" style="margin-top:16px">Факты: <a href="https://en.wikipedia.org/wiki/Alkekengi">физалис</a>, <a href="https://en.wikipedia.org/wiki/Impatiens_walleriana">недотрога</a>, <a href="https://en.wikipedia.org/wiki/Ipomoea_alba">луноцвет</a>, <a href="https://www.merriam-webster.com/dictionary/amaranth">амарант</a>. Программ с именами Busy Physalis, Busy Lantern, Busy Lizzie и Busy Moonflower поиск не нашёл; перед утверждением имя надо проверить ещё раз.</p>
+</main>
+<script>/*DATA*/</script><script>/*RAYS*/</script>
+<script>{
+const D = window.DATA, TAU = Math.PI * 2, $ = id => document.getElementById(id), sec = n => D.timings[n].seconds;
+const clamp = (v, a = 0, b = 1) => Math.min(b, Math.max(a, v)), mix = (a, b, p) => a + (b - a) * p, smooth = t => (t = clamp(t), t * t * (3 - 2 * t));
+const rot = ([x, y], a) => [x * Math.cos(a) - y * Math.sin(a), x * Math.sin(a) + y * Math.cos(a)], ring = (a, r) => [Math.sin(a) * r, -Math.cos(a) * r];
+const L = (p, more) => ({ p, ...more }), both = (p, more) => [L(p, more), L(p.map(([x, y]) => [-x, y]), more)];
+const bell = s => Math.sin(Math.PI * clamp(s / sec('header-life'))) ** 2, wave = s => Math.sin(TAU * s / sec('lap'));
+const stemAt = (a, w) => L([ring(a, 1.08), ring(a, 1.3)], { stem: 1, w });
+const five = [0, 1, 2, 3, 4].map(k => k * TAU / 5);
+// e: { on, turn, s, k } - protection 0..1, which movement, its seconds and strength.
+const PLANTS = [
+{ id: 'physalis', name: 'Физалис', en: 'Busy Physalis', pair: 'old', hero: '#FFC02E',
+  why: 'Растение-фонарик. Внутри горит огонёк, и экран не гаснет.', heroText: 'Ягода внутри: горит, пока защита включена',
+  good: 'Горит или не горит – понятно без слов. Силуэт не похож ни на ромашку, ни на ирис', bad: 'Это не цветок, а плод. По-английски понятнее Busy Lantern',
+  turns: ['Качается на ветру', 'Свет расходится по жилкам', 'Приоткрывается и дышит'],
+  lines: [...both([[0,-.72],[-.8,-.8],[-.78,-.08]]), ...both([[-.78,-.08],[-.74,.5],[0,.94]]), ...both([[0,-.72],[-.42,-.7],[-.42,-.08]]), ...both([[-.42,-.08],[-.4,.5],[0,.94]]),
+    L([[0,-.72],[0,-.3]]), L([[0,.46],[0,.94]]), L([[0,-.72],[0,-1.1],[.36,-1.14]], { stem: 1 }), L([[0,.02],[0,.18]], { hero: 1, w: .3 })],
+  icon: [...both([[0,-.62],[-.86,-.66],[-.74,.0]]), ...both([[-.74,0],[-.62,.56],[0,.92]]), L([[0,-.62],[0,-.95],[.3,-.98]], { stem: 1 }), L([[0,.0],[0,.16]], { hero: 1, w: .46 })],
+  warp([x, y], l, e) { x *= mix(.6, 1, e.on) * (e.turn === 2 ? 1 + .16 * e.k * wave(e.s) : 1);
+    const a = e.turn === 0 ? .2 * e.k * wave(e.s) * clamp((y + 1.1) / .4) : 0; const q = rot([x, y + 1.1], a); return [q[0], q[1] - 1.1]; },
+  tint([x, y], e) { const d = Math.hypot(x, y - .1); return e.on * .75 * Math.exp(-d * d * 3) + (e.turn === 1 ? e.k * .9 * clamp(Math.sin(TAU * e.s / 1.6 - d * 4)) : 0); } },
+{ id: 'impatiens', name: 'Недотрога', en: 'Busy Lizzie', pair: 'berry', hero: '#FFD23D',
+  why: 'По-английски этот цветок и так зовут Busy Lizzie, «деловая Лиззи». А по-русски – «не тронь мой экран».', heroText: 'Семенная коробочка: выстреливает, если тронуть',
+  good: 'Лучшее имя: слово Busy в нём настоящее, и есть шутка', bad: 'Чем коробочка похожа на работу программы, приходится объяснять. В 16 точках просто цветок',
+  turns: ['Лепестки раскрываются по очереди', 'Вздрагивает: не тронь', 'Коробочка выстреливает'],
+  lines: [...five.flatMap((a, k) => [[[0,-.2],[-.86,-.78],[0,-.95]], [[0,-.2],[.86,-.78],[0,-.95]], [[0,-.34],[0,-.74]]].map(p => L(p.map(q => rot(q, a)), { a, n: k }))), stemAt(TAU * .6, .05), L([[0,-.08],[0,.08]], { hero: 1, w: .24 })],
+  icon: [...five.map((a, k) => L([[0,-.42],[0,-.76]].map(q => rot(q, a)), { a, n: k, w: .44 })), L([[0,-.03],[0,.03]], { hero: 1, w: .4 })],
+  warp(q, l, e) { if (l.stem) return q; if (l.hero) return e.turn === 2 ? [q[0], q[1] * (1 + 1.6 * e.k * clamp(Math.sin(TAU * e.s / 1.6)))] : q;
+    let g = mix(.35, 1, e.on); if (e.turn === 0) g *= 1 - .75 * e.k * (1 - smooth((e.s % 2.4) * 2 - l.n * .55)); if (e.turn === 1) g *= 1 - .38 * e.k * Math.max(0, Math.cos(TAU * e.s / 1.2)) ** 6;
+    if (e.turn === 2) g *= 1 - .1 * e.k * Math.max(0, Math.sin(TAU * e.s / 1.6 - .6)); const p = rot(q, -l.a); return rot([p[0] * g, p[1] * mix(.55, 1, g)], l.a); },
+  tint: (q, e) => 0, extra(c, e, hero) { if (e.turn !== 2) return; const u = (e.s % 1.6) / 1.6; c.fillStyle = hero; c.globalAlpha = e.k * (1 - u) * (u > .1 ? 1 : 0);
+    for (let i = 0; i < 9; i++) { const [x, y] = ring(i * TAU / 9 + .3, 1.5 * u); c.beginPath(); c.arc(x, y + .7 * u * u - .1, .045, 0, TAU); c.fill(); } c.globalAlpha = 1; } },
+{ id: 'moonflower', name: 'Луноцвет', en: 'Busy Moonflower', pair: 'ink', hero: '#FFE27A',
+  why: 'Раскрывается в сумерках за считаные минуты и не закрывается всю ночь.', heroText: 'Серединка-луна: светит, пока цветок раскрыт',
+  good: 'Самое красивое движение: бутон раскручивается, как зонтик. Дежурит, когда все спят', bad: 'Круглый, рядом с ромашкой их можно спутать. К утру всё-таки закрывается',
+  turns: ['Закручивается и раскрывается', 'Лунный свет идёт по кругу', 'Покачивается'],
+  lines: [...five.flatMap(a => [-1, 1].flatMap(d => [L([ring(a, 1), ring(a + d * .32, .99), ring(a + d * TAU / 10, .88)]), L([ring(a + d * .42, .26), ring(a + d * .06, .5), ring(a, .93)])])), stemAt(TAU * .6, .05), L([[0,-.05],[0,.05]], { hero: 1, w: .26 })],
+  icon: [...five.flatMap(a => [-1, 1].map(d => L([ring(a, .9), ring(a + d * .32, .9), ring(a + d * TAU / 10, .8)]))), ...five.map(a => L([ring(a, .42), ring(a, .86)], { w: .1 })), L([[0,-.03],[0,.03]], { hero: 1, w: .44 })],
+  warp([x, y], l, e) { if (l.stem) return [x, y]; const f = clamp(.92 * (1 - e.on) + (e.turn === 0 ? e.k * .92 * (.5 - .5 * Math.cos(TAU * e.s / 2.4)) : 0)), r = Math.hypot(x, y);
+    return rot([x * (1 - .58 * f), y * (1 - .58 * f)], f * 2.3 * r + (e.turn === 2 ? .22 * e.k * wave(e.s) : 0)); },
+  tint([x, y], e) { if (e.turn !== 1) return 0; const a = Math.atan2(y, x) - TAU * e.s / 2.4, d = Math.atan2(Math.sin(a), Math.cos(a)); return e.k * Math.exp(-d * d * 2.2); } },
+{ id: 'amaranth', name: 'Амарант', en: 'Busy Amaranth', pair: 'iris', hero: '#FFB52E',
+  why: 'По-гречески «неувядающий». Прежнее предложение, оно остаётся в сравнении.', heroText: 'Огонёк в соцветии: горит, пока защита включена',
+  good: 'Точный смысл имени, история уже написана', bad: 'Метёлка в 16 точках похожа на ёлочку. Слово редкое, по-английски трудное',
+  turns: ['Огонёк поднимается по соцветию', 'Колышется', 'Склоняется, но не вянет'],
+  lines: [...Array.from({ length: 9 }, (_, i) => { const y = .42 - i * .155, w = .5 * Math.sin(Math.PI * (i + 1.4) / 10.6) + .1; return both([[0,y],[-w*.75,y],[-w,y-.27]]); }).flat(), L([[0,-.82],[0,-1.08]]), ...both([[0,.95],[-.36,.9],[-.44,.66]]), L([[0,.44],[0,1.15]], { stem: 1 }), L([[0,-.02],[0,-.24]], { hero: 1, w: .2 })],
+  icon: [...[.45, .05, -.35].flatMap((y, i) => both([[0,y],[-.5+i*.1,y],[-.6+i*.12,y-.38]])), L([[0,-.6],[0,-.95]]), L([[0,.4],[0,.95]], { stem: 1 }), L([[0,0],[0,-.16]], { hero: 1, w: .4 })],
+  warp([x, y], l, e) { if (l.stem) return [x, y]; if (l.hero && e.turn === 0) y -= .6 * e.k * (.5 - .5 * Math.cos(TAU * e.s / 2.4));
+    const h = clamp((.45 - y) / 1.5, 0, 1.1), d = .8 * (1 - e.on) + (e.turn === 2 ? .8 * bell(e.s) : 0); return [x + d * .85 * h * h + (e.turn === 1 ? .3 * e.k * h * h * wave(e.s) : 0), y + d * h * h * .9]; },
+  tint([x, y], e) { const at = .1 + (e.turn === 0 ? .6 * e.k * (.5 - .5 * Math.cos(TAU * e.s / 2.4)) : 0), d = Math.hypot(x, y + at); return e.on * .8 * Math.exp(-d * d * 7); } },
+];
+// Lines of a plant cut into the same number of rays, whatever the pose. The hero is last and is never cut.
+const quad = (p, t) => p.length === 2 ? [0, 1].map(k => mix(p[0][k], p[1][k], t)) : [0, 1].map(k => (1 - t) ** 2 * p[0][k] + 2 * t * (1 - t) * p[1][k] + t * t * p[2][k]);
+const cuts = new Map(), cut = (lines, count) => {
+  if (cuts.has(lines)) return cuts.get(lines);
+  const own = lines.filter(l => !l.hero), n = own.map(() => 1), long = own.map(l => Math.hypot(...[0, 1].map(k => l.p.at(-1)[k] - l.p[0][k])));
+  for (let i = own.length; i < count; i++) n[long.reduce((b, v, k) => v / n[k] > long[b] / n[b] ? k : b, 0)]++;
+  const turn = q => { const a = Math.atan2(q[0], -q[1]) / TAU - .6; return a - Math.floor(a); };
+  const all = own.flatMap((l, k) => Array.from({ length: n[k] }, (_, j) => ({ l, s: j / n[k], t: (j + 1) / n[k] }))).sort((a, b) => turn(quad(a.l.p, (a.s + a.t) / 2)) - turn(quad(b.l.p, (b.s + b.t) / 2)));
+  all.push({ l: lines.find(l => l.hero), s: 0, t: 1 }); cuts.set(lines, all); return all; };
+const rays = (plant, e, small) => cut(small ? plant.icon : plant.lines, small ? 30 : 96).map(({ l, s, t }) => {
+  const [a, m, b] = [s, (s + t) / 2, t].map(v => plant.warp(quad(l.p, v), l, e)), x = (a[0] + b[0]) / 2, y = (a[1] + b[1]) / 2, angle = Math.atan2(b[1] - a[1], b[0] - a[0]);
+  return { x, y, angle, half: Math.hypot(b[0] - a[0], b[1] - a[1]) / 2, bend: -(m[0] - x) * Math.sin(angle) + (m[1] - y) * Math.cos(angle), hero: !!l.hero, tint: l.hero ? 0 : clamp(plant.tint([x, y], e)),
+    width: l.hero ? l.w * mix(.4, 1, e.on) : l.w ?? (small ? .17 : .055) }; });
+const rgb = h => [1, 3, 5].map(i => parseInt(h.slice(i, i + 2), 16)), blend = (a, b, p) => a.map((v, i) => mix(v, b[i], p)), css = c => `rgb(${c.map(Math.round)})`;
+let theme = matchMedia('(prefers-color-scheme:dark)').matches ? 'dark' : 'light', plant = PLANTS[0], on = true, power = 1, speed = 1, all = false, still = matchMedia('(prefers-reduced-motion:reduce)').matches, offFor = 0;
+const colours = (p, tone) => { const pair = D.colors.pairs.find(q => q.id === p.pair), c = pair[tone === 'light' ? 'light' : 'dark'];
+  const [a, b] = tone === 'bar' ? [pair.icon.first, pair.icon.second] : pair.startsWith === 'others' ? [c.others, c.accent] : [c.accent, c.others];
+  return { a: rgb(a), b: rgb(b), hero: rgb(tone === 'light' ? '#E39A00' : p.hero), grey: rgb(tone === 'light' ? '#8D867F' : '#9A938C'), ink: rgb(tone === 'light' ? '#171513' : '#F6F3EF') }; };
+const paint = (v, list, c, e, ink = 0, extra) => { const x = v.ctx, k = v.size / 2 / v.reach; x.setTransform(v.dpr, 0, 0, v.dpr, 0, 0); x.clearRect(0, 0, v.size, v.size); x.translate(v.size / 2, v.size / 2); x.scale(k, k); x.lineCap = 'round';
+  for (const r of list) { let q = r.hero ? c.hero : blend(blend(c.a, c.b, clamp((r.x + 1) / 2)), c.hero, r.tint || 0); q = blend(q, c.grey, (1 - e.on) * (r.hero ? 1 : .8)); if (!r.hero) q = blend(q, c.ink, ink);
+    const s = Math.sin(r.angle), o = Math.cos(r.angle); x.strokeStyle = css(q); x.lineWidth = r.width; x.beginPath(); x.moveTo(r.x - o * r.half, r.y - s * r.half); x.quadraticCurveTo(r.x - 2 * r.bend * s, r.y + 2 * r.bend * o, r.x + o * r.half + 1e-4, r.y + s * r.half); x.stroke(); }
+  extra?.(x, e, css(c.hero)); };
+const views = [], view = (canvas, size, reach, draw) => { const dpr = devicePixelRatio || 1; canvas.width = canvas.height = Math.round(size * dpr); canvas.style.width = canvas.style.height = size + 'px'; const v = { canvas, ctx: canvas.getContext('2d'), size, reach, dpr, draw }; views.push(v); return v; };
+// The header sign: enter - next movement, leave - back to rest from the same frame.
+const sign = (canvas, size, whose, only, trigger = canvas) => { let over = false, turn = only ?? -1, s = 0, k = 0, was = false;
+  trigger.addEventListener('pointerenter', () => over = true); trigger.addEventListener('pointerleave', () => over = false); if (only != null) trigger.addEventListener('click', () => over = !over);
+  view(canvas, size, 1.42, (v, dt) => { const live = (over || all && only != null) && !still; if (live && !was) { s = 0; if (only == null) turn = (turn + 1) % 3; } was = live;
+    if (live || k > 0) s += dt; if (s >= sec('header-life')) { s -= sec('header-life'); if (only == null) turn = (turn + 1) % 3; }
+    k = still ? 0 : clamp(k + (live ? dt : -dt) / sec('flight')); const fade = live && only == null ? clamp((sec('header-life') - s) / sec('flight')) * clamp(s / sec('flight')) : 1;
+    const p = whose(), e = { on: power, turn: k > 0 ? turn : -1, s, k: smooth(k) * smooth(fade) }; paint(v, rays(p, e), colours(p, theme), e, 0, p.extra); }); };
+const steady = (canvas, size, whose, tone, state) => view(canvas, size, 1.16, v => { const e = { on: state(), turn: -1, s: 0, k: 0 }, p = whose(); paint(v, rays(p, e, true), colours(p, tone), e); });
+// An icon of the menu: the round of the common table IH.
+const menuIcon = (canvas, icon, trigger) => { let over = false, t = 0, m = 0; const h = sec('hover'), lap = sec('lap'), sh = sec('shake'), rest = sec('hover-rest');
+  trigger.addEventListener('pointerenter', () => { over = true; t = m * h; }); trigger.addEventListener('pointerleave', () => over = false); trigger.addEventListener('focus', () => { if (trigger.matches(':focus-visible')) { over = true; t = m * h; } }); trigger.addEventListener('blur', () => over = false);
+  const turned = window.iconRays(D.icons, D.icons.icons.find(i => i.id === icon), 96);
+  view(canvas, 26, 1.3, (v, dt) => { if (still) m = 0; else if (over) { t = (t + dt) % (2 * h + lap + sh + rest); m = t < h ? t / h : t < h + lap ? 1 : t < 2 * h + lap ? 1 - (t - h - lap) / h : 0; } else m = clamp(m - dt / h);
+    const a = smooth(m), life = clamp(t - h, 0, lap), e = { on: 1, turn: m === 1 ? 1 : -1, s: life, k: smooth(Math.min(life, lap - life) / sec('flight')) }, f = rays(plant, e).map(r => ({ ...r, width: r.width * (r.hero ? 1 : 1.5) }));
+    const st = t - 2 * h - lap, shake = over && st > 0 && st < sh ? .22 * Math.sin(st / sh * TAU * 2) * (1 - st / sh) : 0;
+    const list = turned.map((r, i) => { const o = a ? { ...window.rayBlend(r, f[i], a), hero: r.hero, tint: f[i].tint * a } : { ...r }; if (r.across) { o.bend = 0; o.across = a < .5 ? r.across : 0; } if (shake) { [o.x, o.y] = rot([o.x, o.y], shake); o.angle += shake; } return o; });
+    paint(v, list, colours(plant, theme), e, 1 - a); }); };
+// The program's own icon: a ring with a gap, its stick is the hero.
+const arc = (a, b) => { const m = (a + b) / 2, c = .5 / Math.cos((b - a) / 2); return [ring(a, .5), ring(m, c), ring(b, .5)]; };
+D.icons.icons.push({ id: 'power', class: 'action', name: 'Защита', lines: [...Array.from({ length: 6 }, (_, i) => ({ points: arc(.6 + i * (TAU - 1.2) / 6, .6 + (i + 1) * (TAU - 1.2) / 6) })), { points: [[0, -.62], [0, -.08]], hero: true }] });
+const press = (el, v) => el.setAttribute('aria-pressed', v), html = (id, s) => $(id).innerHTML = s;
+html('four', PLANTS.map((p, i) => `<section><canvas data-big="${i}"></canvas><h3>${p.name} <small>${p.en}</small></h3><p>${p.why}</p><div class="task"><div style="background:#1b1b1f" data-bar="${i} bar"></div><div style="background:#eef1f4" data-bar="${i} light"></div></div><p class="note">${p.heroText}.</p></section>`).join(''));
+document.querySelectorAll('[data-big]').forEach(c => sign(c, 220, () => PLANTS[c.dataset.big]));
+document.querySelectorAll('[data-bar]').forEach(d => { const [i, tone] = d.dataset.bar.split(' '); for (const s of [16, 24, 40]) { const c = document.createElement('canvas'); d.append(c); steady(c, s, () => PLANTS[i], tone, () => power); } });
+html('turns', [0, 1, 2].map(i => `<figure><canvas></canvas><figcaption></figcaption></figure>`).join('')); document.querySelectorAll('#turns figure').forEach((f, i) => sign(f.firstChild, 190, () => plant, i, f));
+html('menu', '<header><canvas></canvas><span id="mname"></span></header>' + [['power', '', 'mpower'], ['settings', 'Настройки'], ['update', 'Обновление'], ['write', 'Написать разработчику'], ['about', 'О программе']].map(([i, t, id]) => `<button data-i="${i}"><canvas></canvas><span ${id ? `id="${id}"` : ''}>${t}</span></button>`).join(''));
+sign(document.querySelector('#menu header canvas'), 44, () => plant); document.querySelectorAll('#menu button').forEach(b => menuIcon(b.firstChild, b.dataset.i, b));
+steady($('trayc'), 20, () => plant, 'bar', () => power); view($('hintc'), 84, 1.42, v => { const e = { on: power, turn: -1, s: 0, k: 0 }; paint(v, rays(plant, e), colours(plant, 'light'), e); });
+html('plants', PLANTS.map(p => `<button data-p="${p.id}">${p.name}</button>`).join('')); html('speed', [[1, 'Обычная скорость'], [.4, 'Медленно']].map(([v, t]) => `<button data-v="${v}">${t}</button>`).join(''));
+html('cmp', '<tr><th>Растение</th><th>Герой</th><th>За</th><th>Против</th></tr>' + PLANTS.map(p => `<tr><td><b>${p.name}</b><br>${p.en}</td><td>${p.heroText}</td><td>${p.good}</td><td>${p.bad}</td></tr>`).join(''));
+const words = () => { document.documentElement.dataset.theme = theme; press($('theme'), theme === 'dark'); press($('still'), still); press($('all'), all); press($('power'), on); $('power').textContent = on ? 'Защита включена' : 'Защита выключена';
+  document.querySelectorAll('[data-p]').forEach(b => press(b, b.dataset.p === plant.id)); document.querySelectorAll('[data-v]').forEach(b => press(b, +b.dataset.v === speed)); $('t-title').textContent = plant.name + ': три движения'; $('mname').textContent = plant.name;
+  document.querySelectorAll('#turns figcaption').forEach((c, i) => c.textContent = plant.turns[i]); $('mpower').textContent = on ? 'Выключить защиту' : 'Включить защиту'; $('hintt').textContent = on ? 'Экран не погаснет' : 'Защита выключена'; $('hints').textContent = on ? 'Компьютер тоже не заснёт' : 'Экран погаснет как обычно'; };
+const flip = () => { on = !on; offFor = 0; words(); }; $('power').onclick = flip; document.querySelector('#menu button').onclick = flip;
+$('theme').onclick = () => { theme = theme === 'dark' ? 'light' : 'dark'; words(); }; $('still').onclick = () => { still = !still; words(); }; $('all').onclick = () => { all = !all; words(); };
+document.querySelectorAll('[data-p]').forEach(b => b.onclick = () => { plant = PLANTS.find(p => p.id === b.dataset.p); words(); }); document.querySelectorAll('[data-v]').forEach(b => b.onclick = () => { speed = +b.dataset.v; words(); });
+// For checks: #physalis-off-all-hover opens the page in that state.
+for (const w of location.hash.slice(1).split('-')) { plant = PLANTS.find(p => p.id === w) ?? plant; if (w === 'off') { on = false; power = 0; } if (w === 'all') all = true; if (w === 'hover') document.querySelectorAll('#menu button').forEach(b => b.dispatchEvent(new Event('pointerenter'))); if (w === 'dark' || w === 'light') theme = w; }
+words(); let last = 0; const frame = now => { const dt = Math.min(.05, (now - last) / 1000) * speed; last = now; power = still ? +on : clamp(power + (on ? dt : -dt) / sec('morph')); offFor = on ? 0 : offFor + dt; $('dark').style.opacity = on ? 0 : .82 * smooth((offFor - 2) / 1.2);
+  const e = power; power = smooth(power); for (const v of views) { const b = v.canvas.getBoundingClientRect(); if (b.bottom > -50 && b.top < innerHeight + 50) v.draw(v, dt); } power = e; requestAnimationFrame(frame); }; requestAnimationFrame(frame);
+}</script></body></html>
