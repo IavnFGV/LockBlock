@@ -2,8 +2,8 @@
 Set-StrictMode -Version Latest
 $ErrorActionPreference = "Stop"
 
-$RuntimePackage = "Microsoft.DotNet.DesktopRuntime.8"
-$DownloadPage = "https://dotnet.microsoft.com/download/dotnet/8.0"
+$RuntimePackage = "Microsoft.DotNet.DesktopRuntime.10"
+$DownloadPage = "https://dotnet.microsoft.com/download/dotnet/10.0"
 
 function Test-DesktopRuntime {
     $dotnet = Get-Command dotnet -ErrorAction SilentlyContinue
@@ -13,14 +13,14 @@ function Test-DesktopRuntime {
 
     $runtimes = @(dotnet --list-runtimes 2>$null)
     return [bool]($runtimes | Where-Object {
-        $_ -match '^Microsoft\.WindowsDesktop\.App 8\.'
+        $_ -match '^Microsoft\.WindowsDesktop\.App 10\.'
     })
 }
 
-Write-Host "LockBlock requires Microsoft .NET 8 Desktop Runtime (x64)." -ForegroundColor Cyan
+Write-Host "LockBlock requires Microsoft .NET 10 Desktop Runtime (x64)." -ForegroundColor Cyan
 
 if (Test-DesktopRuntime) {
-    Write-Host ".NET 8 Desktop Runtime is already installed." -ForegroundColor Green
+    Write-Host ".NET 10 Desktop Runtime is already installed." -ForegroundColor Green
     exit 0
 }
 
@@ -42,5 +42,5 @@ if ($LASTEXITCODE -ne 0) {
     exit $LASTEXITCODE
 }
 
-Write-Host ".NET 8 Desktop Runtime installation completed." -ForegroundColor Green
+Write-Host ".NET 10 Desktop Runtime installation completed." -ForegroundColor Green
 Write-Host "You can now run LockBlock.exe." -ForegroundColor Green
