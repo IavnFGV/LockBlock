@@ -6,7 +6,7 @@ namespace LockBlock;
 
 internal sealed class PowerRequestManager : IDisposable
 {
-    private const string Reason = "LockBlock is preventing idle screen locking";
+    private const string Reason = "Busy Physalis keeps the screen on";
     private static readonly IntPtr InvalidHandleValue = new(-1);
 
     private IntPtr _requestHandle;
