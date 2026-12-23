@@ -1,37 +1,72 @@
-# LockBlock
+<p align="center"><img src="docs/images/flower.png" alt="" height="200"></p>
+<h1 align="center">Физалис</h1>
+<p align="center"><b>Русский</b> · <a href="README.en.md">English</a></p>
 
-Tiny Windows tray utility that prevents idle screen locking and system sleep using the native Windows Power Request API.
+Не даёт экрану погаснуть, а компьютеру заснуть. Маленькая программа для Windows, живёт фонариком у часов. Раньше называлась LockBlock.
 
-LockBlock starts without a main window, immediately enables protection, and stays in the system tray. Use **Prevent idle lock** or double-click the tray icon to toggle protection. Enable **Start with Windows** to register the current executable in the current user's Windows `Run` registry key. Use **Exit** to clear all power requests and close the app.
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/images/window-dark.png">
+  <img src="docs/images/window-light.png" alt="Окно Физалиса: фонарик горит, экран не погаснет" width="792">
+</picture>
 
-It uses `PowerCreateRequest` / `PowerSetRequest` and falls back to `SetThreadExecutionState` only if necessary. It does not simulate mouse movement or keyboard input, requires no administrator rights, and has no third-party dependencies.
+## Как пользоваться
 
-LockBlock requires the **.NET 10 Desktop Runtime (x64)**. If it is not installed, download `install-dotnet.ps1` from the same GitHub Release and run it, or install the runtime directly from [Microsoft](https://dotnet.microsoft.com/download/dotnet/10.0).
+Запустите – и всё: защита включается сама. **Фонарик горит – экран не погаснет.** Выключите защиту – из фонарика выпадет ягода и погаснет, а экран снова подчинится настройкам Windows.
 
-## Run and build
+- Щелчок по фонарику у часов открывает меню: включить или выключить защиту, настройки, выход.
+- Двойной щелчок открывает окно программы.
+- При каждой смене у часов появляется подсказка.
 
-Run `LockBlock.exe` directly. Only one instance can run at a time.
+<img src="docs/images/menu.png" alt="Меню у часов" width="300"> <img src="docs/images/hint.png" alt="Подсказка: экран не погаснет" width="320">
 
-Build with the installed .NET 10 SDK:
+Физалис просит Windows об этом обычным способом, как видеоплеер во время фильма. Мышь он не двигает и клавиши не нажимает. Поэтому запрет организации или удалённого рабочего стола может оказаться сильнее: тогда экран всё же закроется.
+
+## Установка
+
+Скачайте `BusyPhysalis-…-win-x64-setup.exe` со страницы [Releases](https://github.com/IavnFGV/LockBlock/releases) и запустите. Нужна Windows 10 или 11 (x64). Права администратора не нужны, .NET уже внутри.
+
+Если стоит LockBlock 1, сначала закройте его: правой кнопкой по значку, Exit. Если он запускался вместе с Windows, теперь так запустится Физалис.
+
+## Настройки
+
+- **Защита:** включать её при запуске, запускать программу вместе с Windows, показывать подсказку у часов.
+- **Вид:** светлый или тёмный, цвета, язык (русский, английский), анимация.
+
+![Вид](docs/images/look.png)
+
+Настройки лежат в `%LOCALAPPDATA%\LockBlock`. При обновлении и удалении программы они остаются.
+
+## Обновления и отзывы
+
+- **Обновление:** видно установленную версию, новую и что в ней изменилось; там же кнопка обновления. У GitHub программа спрашивает только список версий.
+- **Написать разработчику:** сообщение уходит только по кнопке, и перед отправкой видно всё его содержимое. Если отправить нельзя, архив сохраняется на диск.
+- **В журнале** только время, когда защита включалась и выключалась, и ошибки. Что у вас на экране, программа не знает.
+
+## Почему Физалис
+
+Физалис – растение-фонарик: ягода спрятана внутри оранжевой чашечки. В Японии на празднике Обон такие фонарики приносят, чтобы души предков нашли дорогу. Программа тоже держит свет: пока фонарик горит, экран не гаснет. Её герой – сам фонарик.
+
+Физалис растёт в [Деловом саду](https://github.com/IavnFGV/busy-garden). У моей бабушки за заборчиком росли и цветы, и огурцы. Здесь так же: маленькие программы, которые я вырастил для себя, и все при деле.
+
+## Разработка
+
+Нужен .NET SDK 10. Общий вид, движение, обновления и отзывы берутся из Делового сада, он подключён как submodule.
 
 ```powershell
-dotnet build
+git clone --recurse-submodules https://github.com/IavnFGV/LockBlock
+dotnet test tests/LockBlock.Tests
+dotnet run --project src/LockBlock -- --demo          # свои настройки, рядом с установленной программой
+dotnet run --project src/LockBlock -- --shot снимки   # снимки окон для README
+./package.ps1 -Fast                                   # пробный установщик в dist
 ```
-
-Create a compact framework-dependent single-file Windows x64 executable (or run `publish.bat`):
-
-```powershell
-dotnet publish -c Release -r win-x64 --self-contained false -o release
-```
-
-The executable is written to:
 
 ```text
-release\LockBlock.exe
+src/LockBlock/   защита, фонарик у часов, окно
+tests/           проверки
+installer/       установщик (Inno Setup), обновление и его проверка
+docs/            план и макет
 ```
 
-The application itself needs no installer or administrator rights. The shared .NET 10 Desktop Runtime must be installed once on the target Windows 10/11 computer; its system-wide installer may request elevation.
+Каждый push проверяет GitHub: тесты, сборка установщика, установка, обновление и удаление. Выпуск запускается вручную: Actions → Release.
 
-The optional startup registration is stored per user at `HKCU\Software\Microsoft\Windows\CurrentVersion\Run` and does not require Task Scheduler or administrator rights. If you move the executable, enable **Start with Windows** again from its new location.
-
-> LockBlock prevents Windows idle behaviour that respects Power Requests. Organization-enforced RDP/VDI session timeout policies may work independently and cannot necessarily be overridden by an application.
+Лицензия [AGPL-3.0](LICENSE). Чужие библиотеки перечислены в [THIRD-PARTY.md](THIRD-PARTY.md).

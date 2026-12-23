@@ -20,3 +20,8 @@ publish/
 Thumbs.db
 Desktop.ini
 .DS_Store
+
+# Installer and tools
+dist/
+runtime/
+__pycache__/
