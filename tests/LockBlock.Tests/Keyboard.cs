@@ -130,7 +130,8 @@ internal static class Keyboard
         return problems;
     }
 
-    // The frame is an adorner; a field changes its own edge.
+    // The frame is an adorner; a field changes its own edge. How well it is seen is for the eye:
+    // in Busy Garden 0.7.0 it has the color of the main button and is lost on it.
     private static bool Framed(FrameworkElement element) => element is TextBoxBase
         ? Tests.Parts<Border>(element).Any(border => border.BorderBrush == element.FindResource("Accent"))
         : AdornerLayer.GetAdornerLayer(element)?.GetAdorners(element)?.Any(adorner => adorner.GetType().Name == "FocusVisualAdorner") == true;

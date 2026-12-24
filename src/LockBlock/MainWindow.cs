@@ -136,7 +136,7 @@ internal sealed class MainWindow : BusyGardenWindow
         AutomationProperties.SetName(update, app.Services.HasUpdate ? Speech.Text("sections.update-new") : Speech.Text("sections.update"));
     }
 
-    private static ScrollViewer Scroll(UIElement content) => new() { Content = content, VerticalScrollBarVisibility = ScrollBarVisibility.Auto, Focusable = false };
+    private static ScrollViewer Scroll(UIElement content) => new() { Content = content, VerticalScrollBarVisibility = ScrollBarVisibility.Auto, Focusable = false, Margin = new Thickness(-10, 0, 0, 0) };
 
     private StackPanel Protection()
     {
@@ -245,7 +245,7 @@ internal sealed class MainWindow : BusyGardenWindow
         panel.Children.Add(done);
     }
 
-    private static StackPanel Page() => new() { Margin = new Thickness(0, 0, 8, 0) };
+    private static StackPanel Page() => new() { Margin = new Thickness(10, 0, 8, 0) }; // At the left a frame of the focus has its place.
 
     private static TextBlock Block(string style)
     {
