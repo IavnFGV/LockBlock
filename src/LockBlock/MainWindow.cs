@@ -1,6 +1,7 @@
 using System.Windows;
 using System.Windows.Automation;
 using System.Windows.Controls;
+using System.Windows.Input;
 using System.Windows.Shapes;
 using BusyGarden.Motion;
 using BusyGarden.Wpf;
@@ -18,55 +19,77 @@ internal sealed class MainWindow : BusyGardenWindow
     private readonly UpdatePage updates = new();
     private readonly ListBoxItem update;
     private readonly Ellipse dot = new() { Width = 8, Height = 8, Margin = new Thickness(8, 0, 0, 0) };
-    private readonly TextBlock state = Words("", "PageText"), about = Words("", "NoteText");
+    private readonly TextBlock state = Block("PageText"), about = Block("NoteText");
     private readonly Button turn = new() { HorizontalAlignment = HorizontalAlignment.Left, Margin = new Thickness(0, 12, 0, 0) };
     private readonly Border oldCopy = new() { Margin = new Thickness(0, 12, 0, 0) };
+    private readonly List<Action> drawn = []; // Every text and every choice, to draw them again in another language or after a reset.
 
     internal MainWindow(App app)
     {
         this.app = app;
-        Title = Phrases.Name;
+        Draw(() => Title = Phrases.Name);
         (Width, Height, MinWidth, MinHeight) = (792, 592, 672, 492);
         WindowStartupLocation = WindowStartupLocation.CenterScreen;
-        CanHide = true;
+        (CanHide, HideOnClose) = (true, true);
         header = new LanternHeader(app.Lantern, RayMotion.Current);
         Sign = new FlowerSign { BloomOnHover = true, Stage = header };
 
         sections.SetResourceReference(StyleProperty, "SectionList");
-        AutomationProperties.SetName(sections, Speech.Of("Разделы", "Sections"));
+        Draw(() => AutomationProperties.SetName(sections, Speech.Text("sections.name")));
         sections.SelectionChanged += (_, e) => { if (e.Source == sections) Turn(); };
         Moves.SetPages(pages, true);
 
         var services = app.Services;
-        updates.Connect(new UpdateSource(services.App, services.Checker) { Download = services.Download, Install = services.Install });
+        var source = new UpdateSource(services.App, services.Checker)
+        {
+            Download = services.Download, Install = services.Install,
+            Daily = () => app.Settings.CheckUpdates, DailyChosen = on => { app.Settings.CheckUpdates = on; app.Settings.Save(); },
+            Close = () => { app.End(); return Task.CompletedTask; },
+        };
+        void Connect() => updates.Connect(source);
+        Connect();
         updates.Checked += services.Told;
+        services.Found += Connect;
         services.Checked += Mark;
-        Closed += (_, _) => services.Checked -= Mark;
+        Speech.Changed += Redraw;
+        Closed += (_, _) =>
+        {
+            services.Found -= Connect;
+            services.Checked -= Mark;
+            Speech.Changed -= Redraw;
+        };
         var feedback = new FeedbackPage();
-        feedback.Connect(services.Feedback, Speech.Of("В журнале только время, когда защита включалась и выключалась, и ошибки. Что у вас на экране, программа не знает.",
-            "The journal has only the times when protection went on and off, and errors. The program does not know what is on your screen."));
+        Draw(() => feedback.Connect(services.Feedback, Speech.Text("feedback.journal")));
 
-        Add("power", Speech.Of("Защита", "Protection"), Scroll(Protection()));
-        Add("view", Speech.Of("Вид", "Look"), Scroll(Look()));
-        update = Add("update", Speech.Of("Обновление", "Update"), updates, dot);
-        Add("write", Speech.Of("Написать разработчику", "Write to the developer"), feedback);
-        Add("about", Speech.Of("О программе", "About"), About(services));
+        Add("power", () => Speech.Text("sections.protection"), Scroll(Protection()));
+        Add("view", () => Speech.Text("sections.view"), Scroll(Look()));
+        update = Add("update", () => Speech.Text("sections.update"), updates, dot);
+        Add("write", () => Speech.Text("sections.write"), feedback);
+        Add("about", () => Speech.Text("sections.about"), About(services));
         dot.SetResourceReference(Shape.FillProperty, "Accent");
-        Mark();
+        Draw(Mark);
 
-        var version = Words(Speech.Of($"Версия {UpdatePage.Title(services.App.Version)}", $"Version {UpdatePage.Title(services.App.Version)}"), "NoteText");
+        var version = Words(() => Speech.Text("app.version", UpdatePage.Title(services.App.Version)), "NoteText");
         version.Margin = new Thickness(10, 4, 10, 8);
         DockPanel.SetDock(version, Dock.Bottom);
         var border = new Border { Width = 200, BorderThickness = new Thickness(0, 0, 1, 0), Child = new DockPanel { Margin = new Thickness(8, 10, 8, 10), Children = { version, sections } } };
         border.SetResourceReference(Border.BorderBrushProperty, "Line");
         DockPanel.SetDock(border, Dock.Left);
         Content = new DockPanel { Children = { border, pages } };
-        ShowState();
+        Draw(ShowState);
         Section = 0;
     }
 
     internal int Count => pages.Children.Count;
     internal int Section { get => sections.SelectedIndex; set => sections.SelectedIndex = value; }
+
+    private void Draw(Action draw)
+    {
+        drawn.Add(draw);
+        draw();
+    }
+
+    private void Redraw() => drawn.ForEach(draw => draw());
 
     /// <summary>The program ends: a download stops and goes on next time.</summary>
     internal void Stop() => updates.Stop();
@@ -80,14 +103,19 @@ internal sealed class MainWindow : BusyGardenWindow
         turn.Content = Phrases.Action(now);
     }
 
-    private ListBoxItem Add(string icon, string name, FrameworkElement page, FrameworkElement? mark = null)
+    private ListBoxItem Add(string icon, Func<string> name, FrameworkElement page, FrameworkElement? mark = null)
     {
         var row = new DockPanel();
         if (mark != null) { DockPanel.SetDock(mark, Dock.Right); row.Children.Add(mark); }
-        row.Children.Add(new TextBlock { Text = name, TextWrapping = TextWrapping.Wrap });
+        var text = new TextBlock { TextWrapping = TextWrapping.Wrap };
+        row.Children.Add(text);
         var item = new ListBoxItem { Content = row };
         BusyGarden.Wpf.Sign.SetIcon(item, icon); // Sign alone is the flower of this window.
-        AutomationProperties.SetName(item, name);
+        Draw(() =>
+        {
+            text.Text = name();
+            AutomationProperties.SetName(item, name());
+        });
         sections.Items.Add(item);
         page.Visibility = Visibility.Collapsed;
         if (page is UserControl) page.Margin = new Thickness(0, 0, 8, 0);
@@ -105,14 +133,13 @@ internal sealed class MainWindow : BusyGardenWindow
     private void Mark()
     {
         Moves.SetDot(dot, app.Services.HasUpdate);
-        AutomationProperties.SetName(update, app.Services.HasUpdate ? Speech.Of("Обновление, есть новая версия", "Update, there is a new version") : Speech.Of("Обновление", "Update"));
+        AutomationProperties.SetName(update, app.Services.HasUpdate ? Speech.Text("sections.update-new") : Speech.Text("sections.update"));
     }
 
     private static ScrollViewer Scroll(UIElement content) => new() { Content = content, VerticalScrollBarVisibility = ScrollBarVisibility.Auto, Focusable = false };
 
     private StackPanel Protection()
     {
-        var settings = app.Settings;
         var panel = Page();
         turn.SetResourceReference(StyleProperty, "Primary");
         turn.Click += (_, _) => app.Protection.Toggle();
@@ -123,35 +150,21 @@ internal sealed class MainWindow : BusyGardenWindow
         panel.Children.Add(new DockPanel { Children = { sign, words } });
 
         oldCopy.SetResourceReference(StyleProperty, "WarningBar");
-        oldCopy.Child = Words(Speech.Of("Ещё работает прежний LockBlock. Закройте его: щёлкните по его значку у часов правой кнопкой и выберите Exit. Пока он включён, экран не погаснет, что бы ни показывал Физалис.",
-            "The old LockBlock is still running. Close it: right-click its icon near the clock and choose Exit. While it is on, the screen stays on whatever Busy Physalis shows."), "BodyText");
+        oldCopy.Child = Words(() => Speech.Text("work.old-copy"), "BodyText");
         panel.Children.Add(oldCopy);
 
-        Head(panel, Speech.Of("Работа", "Work"));
-        Check(panel, Speech.Of("Включать защиту при запуске", "Turn protection on at start"), settings.ProtectAtStart, on => settings.ProtectAtStart = on);
-        var start = Check(panel, Speech.Of("Запускать вместе с Windows", "Start with Windows"), !app.Demo && !app.Still && StartupRegistration.IsEnabled(), null);
-        Check(panel, Speech.Of("Показывать подсказку у часов", "Show a hint near the clock"), settings.ShowHint, on => settings.ShowHint = on);
-        var note = Note(panel, Speech.Of("Мышь и клавиатуру программа не трогает. Запрет организации или удалённого рабочего стола бывает сильнее: тогда экран всё же закроется.",
-            "The program does not touch the mouse or the keyboard. A rule of your organization or of a remote desktop may be stronger: then the screen locks anyway."));
+        Head(panel, () => Speech.Text("work.title"));
+        Check(panel, () => Speech.Text("work.at-start"), () => app.Settings.ProtectAtStart, on => app.Settings.ProtectAtStart = on);
+        var start = Check(panel, () => Speech.Text("work.with-windows"), () => app.WithWindows, on => app.WithWindows = on);
+        Check(panel, () => Speech.Text("work.hint"), () => app.Settings.ShowHint, on => app.Settings.ShowHint = on);
+        var note = Words(() => Speech.Text("work.limits"), "NoteText");
         note.Margin = new Thickness(0, 14, 0, 0);
+        panel.Children.Add(note);
 
-        var changing = false;
-        void Start()
-        {
-            if (changing || app.Demo || app.Still) return;
-            changing = true;
-            if (!StartupRegistration.SetEnabled(start.IsChecked == true)) start.IsChecked = StartupRegistration.IsEnabled();
-            changing = false;
-        }
-        start.Checked += (_, _) => Start();
-        start.Unchecked += (_, _) => Start();
         void Look()
         {
             oldCopy.Visibility = app.OldRuns ? Visibility.Visible : Visibility.Collapsed;
-            if (app.Demo || app.Still) return;
-            changing = true;
-            start.IsChecked = StartupRegistration.IsEnabled(); // It can be turned off in Windows too.
-            changing = false;
+            start.IsChecked = app.WithWindows; // It can be turned off in Windows too.
         }
         Look();
         Activated += (_, _) => Look();
@@ -160,67 +173,146 @@ internal sealed class MainWindow : BusyGardenWindow
 
     private StackPanel Look()
     {
-        var settings = app.Settings;
         var panel = Page();
-        Head(panel, Speech.Of("Тема и цвета", "Theme and colors"));
-        Choices(panel, "Themes", [(ThemeChoice.System, Speech.Of("Как в Windows", "As in Windows")), (ThemeChoice.Light, Speech.Of("Светлый", "Light")), (ThemeChoice.Dark, Speech.Of("Тёмный", "Dark"))],
-            app.Theme.Choice, choice => { settings.Theme = choice.ToString(); app.Theme.Choose(choice); });
-        var colors = new PairPicker { Margin = new Thickness(0, 6, 0, 0) };
-        colors.Chosen += id => { settings.Pair = id; settings.Save(); };
+        Head(panel, () => Speech.Text("view.theme"));
+        Choices(panel, "Themes", [(ThemeChoice.System, () => Speech.Text("view.as-windows")), (ThemeChoice.Light, () => Speech.Text("view.light")), (ThemeChoice.Dark, () => Speech.Text("view.dark"))],
+            () => app.Theme.Choice, choice => { app.Settings.Theme = choice.ToString(); app.Theme.Choose(choice); });
+        var colors = new Border { Margin = new Thickness(0, 6, 0, 0) };
+        Draw(() =>
+        {
+            var pairs = new PairPicker(); // It has its language from the beginning.
+            pairs.Chosen += id => { app.Settings.Pair = id; app.Settings.Save(); };
+            colors.Child = pairs;
+        });
         panel.Children.Add(colors);
 
-        Head(panel, Speech.Of("Язык", "Language"));
-        Choices(panel, "Languages", [(LanguageChoice.System, Speech.Of("Как в Windows", "As in Windows")), (LanguageChoice.Russian, "Русский"), (LanguageChoice.English, "English")],
-            Speech.Choice, choice => { settings.Language = choice.ToString(); Dispatcher.BeginInvoke(() => app.Retell(choice)); });
-        Head(panel, Speech.Of("Движение", "Motion"));
-        Check(panel, Speech.Of("Анимация", "Animation"), settings.Animation, on => Animations.User = settings.Animation = on);
+        Head(panel, () => Speech.Text("view.language"));
+        Choices(panel, "Languages", [(LanguageChoice.System, () => Speech.Text("view.as-windows")), (LanguageChoice.Russian, () => "Русский"), (LanguageChoice.English, () => "English")],
+            () => Speech.Choice, choice => { app.Settings.Language = choice.ToString(); Speech.Choose(choice); });
+        Head(panel, () => Speech.Text("view.motion"));
+        Check(panel, () => Speech.Text("view.animation"), () => app.Settings.Animation, on => Animations.User = app.Settings.Animation = on);
+        AddReset(panel);
         return panel;
+    }
+
+    /// <summary>Asks whether to reset the settings, or takes the question away.</summary>
+    internal Action<bool> AskReset { get; private set; } = null!;
+
+    /// <summary>One question in the place of the button.</summary>
+    private void AddReset(Panel panel)
+    {
+        var ask = MakeButton(() => Speech.Text("reset.ask"), "Quiet");
+        (ask.HorizontalAlignment, ask.Margin) = (HorizontalAlignment.Left, new Thickness(-10, 20, 0, 0)); // The text and not the edge stands in line.
+        var (yes, no) = (MakeButton(() => Speech.Text("reset.yes"), "Primary"), MakeButton(() => Speech.Text("reset.cancel")));
+        (yes.Padding, no.Margin) = (new Thickness(18, 0, 18, 0), new Thickness(6, 4, 0, 4));
+        var words = Words(() => Speech.Text("reset.question"), "BodyText");
+        AutomationProperties.SetLiveSetting(words, AutomationLiveSetting.Assertive);
+        var question = new StackPanel { Margin = new Thickness(0, 20, 0, 0), Children = { words, new WrapPanel { Margin = new Thickness(0, 8, 0, 0), Children = { yes, no } } } };
+        var done = Block("NoteText");
+        Draw(() => done.Text = ""); // Another language takes the old answer away.
+        AutomationProperties.SetLiveSetting(done, AutomationLiveSetting.Polite);
+
+        void Turn(bool asking)
+        {
+            (question.Visibility, ask.Visibility) = asking ? (Visibility.Visible, Visibility.Collapsed) : (Visibility.Collapsed, Visibility.Visible);
+            done.Text = "";
+            var next = asking ? no : ask;
+            next.Focus();
+            if (!asking) return;
+            question.UpdateLayout();
+            question.BringIntoView();
+        }
+        question.Visibility = Visibility.Collapsed;
+        AskReset = Turn;
+        ask.Click += (_, _) => Turn(true);
+        no.Click += (_, _) => Turn(false);
+        yes.Click += (_, _) =>
+        {
+            var saved = app.Reset();
+            Turn(false);
+            done.Text = saved ? Speech.Text("reset.done") : Speech.Text("reset.unsaved");
+            done.UpdateLayout();
+            done.BringIntoView();
+        };
+        question.KeyDown += (_, e) => // Esc answers the question and does not hide the window.
+        {
+            if (e.Key != Key.Escape) return;
+            e.Handled = true;
+            Turn(false);
+        };
+        panel.Children.Add(ask);
+        panel.Children.Add(question);
+        panel.Children.Add(done);
     }
 
     private static StackPanel Page() => new() { Margin = new Thickness(0, 0, 8, 0) };
 
-    private static TextBlock Words(string text, string style)
+    private static TextBlock Block(string style)
     {
-        var words = new TextBlock { Text = text, TextWrapping = TextWrapping.Wrap };
-        words.SetResourceReference(StyleProperty, style);
+        var block = new TextBlock { TextWrapping = TextWrapping.Wrap };
+        block.SetResourceReference(StyleProperty, style);
+        return block;
+    }
+
+    private TextBlock Words(Func<string> text, string style)
+    {
+        var words = Block(style);
+        Draw(() => words.Text = text());
         return words;
     }
 
-    private static void Head(Panel panel, string text)
+    private void Head(Panel panel, Func<string> text)
     {
         var head = Words(text, "SectionText");
         head.Margin = new Thickness(0, panel.Children.Count == 0 ? 0 : 20, 0, 4);
         panel.Children.Add(head);
     }
 
-    private static TextBlock Note(Panel panel, string text)
+    private Button MakeButton(Func<string> text, string? style = null)
     {
-        var note = Words(text, "NoteText");
-        panel.Children.Add(note);
-        return note;
+        var button = new Button();
+        if (style != null) button.SetResourceReference(StyleProperty, style);
+        Draw(() => button.Content = text());
+        return button;
     }
 
-    private CheckBox Check(Panel panel, string text, bool on, Action<bool>? change)
+    /// <param name="change">It may not work, so the tick shows what has come of it.</param>
+    private CheckBox Check(Panel panel, Func<string> text, Func<bool> read, Action<bool> change)
     {
-        var check = new CheckBox { Content = text, IsChecked = on, Margin = new Thickness(0, 4, 0, 4) };
-        if (change != null)
+        var check = new CheckBox { Margin = new Thickness(0, 4, 0, 4) };
+        Draw(() => (check.Content, check.IsChecked) = (text(), read()));
+        void Take(bool on)
         {
-            check.Checked += (_, _) => { change(true); app.Settings.Save(); };
-            check.Unchecked += (_, _) => { change(false); app.Settings.Save(); };
+            if (read() == on) return;
+            change(on);
+            app.Settings.Save();
+            check.IsChecked = read();
         }
+        check.Checked += (_, _) => Take(true);
+        check.Unchecked += (_, _) => Take(false);
         panel.Children.Add(check);
         return check;
     }
 
-    private void Choices<T>(Panel panel, string group, (T Value, string Name)[] all, T now, Action<T> choose) where T : struct
+    private void Choices<T>(Panel panel, string group, (T Value, Func<string> Name)[] all, Func<T> read, Action<T> choose) where T : struct
     {
         var row = new WrapPanel();
         foreach (var (value, name) in all)
         {
-            var button = new RadioButton { GroupName = group, Content = name, IsChecked = value.Equals(now), Margin = new Thickness(0, 0, 6, 0) };
+            var button = new RadioButton { GroupName = group, Margin = new Thickness(0, 0, 6, 0) };
             button.SetResourceReference(StyleProperty, "PaletteChoice");
-            AutomationProperties.SetName(button, name);
-            button.Checked += (_, _) => { choose(value); app.Settings.Save(); };
+            Draw(() =>
+            {
+                button.Content = name();
+                AutomationProperties.SetName(button, name());
+                button.IsChecked = value.Equals(read());
+            });
+            button.Checked += (_, _) =>
+            {
+                if (value.Equals(read())) return;
+                choose(value);
+                app.Settings.Save();
+            };
             row.Children.Add(button);
         }
         panel.Children.Add(row);
@@ -229,14 +321,13 @@ internal sealed class MainWindow : BusyGardenWindow
     private AboutPage About(Services services)
     {
         var page = new AboutPage();
-        page.Connect(new AboutInfo(Speech.Of("Физалис", "Physalis"), Speech.Of("Не даёт экрану погаснуть, а компьютеру заснуть.", "Keeps the screen on and the computer awake."), services.App.Version,
-            Speech.Of(
-                "Физалис – растение-фонарик: ягода спрятана внутри оранжевой чашечки. В Японии на празднике Обон такие фонарики приносят, чтобы души предков нашли дорогу. Программа тоже держит свет: пока фонарик горит, экран не гаснет. Её герой – сам фонарик.",
-                "Physalis is a lantern plant: its berry hides inside an orange husk. In Japan such lanterns are offered at the Bon Festival to help guide the souls of the dead. The program keeps a light on too: while the lantern burns, the screen does not go dark. Its hero is the lantern itself."))
+        var sign = new FlowerSign { BloomOnHover = true, Stage = app.Lantern };
+        Draw(() => page.Connect(new AboutInfo(Speech.Text("app.own-name"), Speech.Text("about.purpose"), services.App.Version, Speech.Text("about.story"))
         {
-            Licenses = Speech.Of("Лицензия AGPL-3.0.", "Licence AGPL-3.0."),
-            Links = [(Speech.Of("Исходный код", "Source code"), new Uri("https://github.com/" + services.App.Repo)), (Speech.Of("Деловой сад", "Busy Garden"), new Uri("https://github.com/IavnFGV/busy-garden"))],
-        }, new FlowerSign { BloomOnHover = true, Stage = app.Lantern });
+            Network = Speech.Text("about.network"),
+            Licenses = Speech.Text("about.licence"),
+            Links = [(Speech.Text("about.source"), new Uri("https://github.com/" + services.App.Repo)), (Speech.Text("about.garden"), new Uri("https://github.com/IavnFGV/busy-garden"))],
+        }, sign));
         return page;
     }
 }

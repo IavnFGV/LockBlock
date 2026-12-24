@@ -15,6 +15,7 @@
   </PropertyGroup>
 
   <ItemGroup>
+    <EmbeddedResource Include="texts\*.json" LogicalName="texts/%(Filename)%(Extension)" />
     <ProjectReference Include="..\..\busy-garden\src\BusyGarden.Wpf\BusyGarden.Wpf.csproj" />
     <InternalsVisibleTo Include="LockBlock.Tests" />
   </ItemGroup>

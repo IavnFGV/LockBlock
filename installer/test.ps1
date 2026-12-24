@@ -41,6 +41,14 @@ function Wait-Window($Process, $What) {
     foreach ($i in 1..80) { $Process.Refresh(); if ($Process.HasExited -or $Process.MainWindowHandle -ne [IntPtr]::Zero) { break }; Start-Sleep -Milliseconds 500 }
     Check (-not $Process.HasExited -and $Process.MainWindowHandle -ne [IntPtr]::Zero) $What
 }
+# As the cross does. The hint near the clock is a window too, so it gets time to go away.
+function Hide-Window($Process) {
+    Start-Sleep 3
+    $Process.Refresh()
+    [void]$Process.CloseMainWindow()
+    foreach ($i in 1..20) { Start-Sleep -Milliseconds 500; $Process.Refresh(); if ($Process.HasExited -or $Process.MainWindowHandle -eq [IntPtr]::Zero) { break } }
+    Check (-not $Process.HasExited -and $Process.MainWindowHandle -eq [IntPtr]::Zero) 'the cross only hides the window'
+}
 # Closing the window only hides it: the program lives near the clock.
 function Leave($Process, $What) {
     $leave = [Threading.EventWaitHandle]::OpenExisting("Local\LockBlock.Exit.$($Process.Id)")
@@ -69,6 +77,11 @@ try {
     $null = $again.Handle
     Check ($again.WaitForExit(15000)) 'a second start does not stay'
     Wait-Window $window 'and shows the window of the first'
+    Hide-Window $window
+    Check ((Requests) -match 'LockBlock\.exe') 'and the screen is still kept on'
+    [void](Start-Process $exe -PassThru).WaitForExit(15000)
+    Wait-Window $window 'the hidden window comes back'
+    Hide-Window $window
     Check (Test-Path "$env:LOCALAPPDATA\LockBlock\settings.json") 'settings are outside the program'
     $journal = Get-Content "$env:LOCALAPPDATA\LockBlock\events.jsonl" -Raw -Encoding UTF8
     $journal | Out-Host

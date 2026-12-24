@@ -14,16 +14,23 @@ public sealed class AppSettings
     public string Language { get; set; } = "System";
     public string? Pair { get; set; }
 
+    /// <summary>Look for a new version once a day.</summary>
+    public bool CheckUpdates { get; set; } = true;
+
     /// <summary>False before the very first start of a version with settings.</summary>
     internal static bool Exist => File.Exists(AppFolder.Of("settings.json"));
 
+    /// <summary>A file that cannot be understood is put aside, or the next Save would wipe it.</summary>
     public static AppSettings Load()
     {
+        var file = AppFolder.Of("settings.json");
         try
         {
-            if (Exist) return JsonSerializer.Deserialize<AppSettings>(File.ReadAllText(AppFolder.Of("settings.json"))) ?? new();
+            if (!Exist) return new();
+            try { return JsonSerializer.Deserialize<AppSettings>(File.ReadAllText(file)) ?? throw new JsonException(); }
+            catch (JsonException) { File.Move(file, AppFolder.Of("settings.broken.json"), overwrite: true); }
         }
-        catch (Exception error) when (error is IOException or UnauthorizedAccessException or JsonException) { }
+        catch (Exception error) when (error is IOException or UnauthorizedAccessException) { }
         return new();
     }
 

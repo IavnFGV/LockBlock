@@ -1,6 +1,14 @@
 using System.IO;
 using System.Runtime.CompilerServices;
+using System.Text.Json;
+using System.Text.RegularExpressions;
+using System.Windows;
+using System.Windows.Automation;
+using System.Windows.Controls;
+using System.Windows.Controls.Primitives;
+using System.Windows.Media;
 using BusyGarden.Support;
+using BusyGarden.Wpf;
 using Xunit;
 
 [assembly: CollectionBehavior(DisableTestParallelization = true)] // The folder of settings is one for all.
@@ -64,10 +72,40 @@ public sealed class Tests
         Assert.True(new AppSettings { ProtectAtStart = false, ShowHint = false, Language = "English", Pair = "berry" }.Save());
         var read = AppSettings.Load();
         Assert.Equal((false, false, true, "English", "berry"), (read.ProtectAtStart, read.ShowHint, read.Animation, read.Language, read.Pair));
-        File.WriteAllText(AppFolder.Of("settings.json"), "{ broken");
-        Assert.True(AppSettings.Load().ProtectAtStart);
         File.Delete(AppFolder.Of("settings.json"));
     }
+
+    [Theory]
+    [InlineData("{ broken")]
+    [InlineData("null")]
+    [InlineData("""{ "Theme": 3 }""")]
+    public void BrokenSettingsAreKeptAside(string text)
+    {
+        Directory.CreateDirectory(AppFolder.Path);
+        File.WriteAllText(AppFolder.Of("settings.json"), text);
+        Assert.True(AppSettings.Load().ProtectAtStart);
+        Assert.True(new AppSettings().Save());
+        Assert.Equal(text, File.ReadAllText(AppFolder.Of("settings.broken.json")));
+        File.Delete(AppFolder.Of("settings.json"));
+        File.Delete(AppFolder.Of("settings.broken.json"));
+    }
+
+    /// <summary>Every key of the code is in both dictionaries, and nothing there is left over.</summary>
+    [Fact]
+    public void DictionariesAndCodeHaveTheSameKeys()
+    {
+        var folder = Path.Combine(Home(), "..", "..", "src", "LockBlock");
+        HashSet<string> Read(string language) =>
+            [.. JsonSerializer.Deserialize<Dictionary<string, string>>(File.ReadAllText(Path.Combine(folder, "texts", language + ".json")))!.Keys];
+        var code = string.Concat(Directory.GetFiles(folder, "*.cs").Select(File.ReadAllText));
+        var used = Regex.Matches(code, @"\bSpeech\.Text\(""([^""]+)""").Select(match => match.Groups[1].Value).ToArray();
+        Assert.Equal(Regex.Count(code, @"\bSpeech\.Text\("), used.Length); // A key made in the code cannot be checked.
+        var russian = Read("ru");
+        Assert.Equal(russian.Order(), Read("en").Order());
+        Assert.Equal(russian.Order(), used.Distinct().Order());
+    }
+
+    private static string Home([CallerFilePath] string file = "") => Path.GetDirectoryName(file)!;
 
     [Theory]
     [InlineData(null, false)]
@@ -103,7 +141,7 @@ public sealed class Tests
     [Fact]
     public void JournalHasOnlyTheStateAndThePlaceOfAnError()
     {
-        var services = new Services(true);
+        var services = new Services(true, () => true);
         services.Log(ProtectionState.On);
         services.Log(ProtectionState.Off);
         services.Log(ProtectionState.Failed);
@@ -120,17 +158,86 @@ public sealed class Tests
     [Fact]
     public void ReleasesOfVersionOneAreNotUpdates() => Assert.Null(BuildVersion.Parse("v1.0.1"));
 
-    /// <summary>Every page, the menu and the hint in both languages and themes.</summary>
+    /// <summary>Every page, the menu and the hint in both languages and themes, and then the life of the same window.</summary>
     [Fact]
-    public void AllWindowsAreDrawn()
+    public void AllWindowsAreDrawnAndLive()
     {
         var (path, folder, code) = (AppFolder.Path, Path.Combine(AppFolder.Path, "pictures"), -1);
-        var thread = new Thread(() => code = Pictures.Make(folder));
+        Exception? problem = null; // Or the test would only say that something is wrong.
+        var thread = new Thread(() => code = Pictures.Make(folder, async (app, window) =>
+        {
+            try { await Live(app, window); }
+            catch (Exception error) { problem = error; }
+        }));
         thread.SetApartmentState(ApartmentState.STA);
         thread.Start();
         thread.Join();
         AppFolder.Path = path;
+        Assert.Null(problem);
         Assert.Equal(0, code);
-        Assert.Equal(1 + 4 * 11, Directory.GetFiles(folder, "*.png").Length);
+        Assert.Equal(1 + 4 * (12 + 5), Directory.GetFiles(folder, "*.png").Length);
+    }
+
+    private static async Task Live(App app, MainWindow window)
+    {
+        // Another language comes into the open window, nothing stays in the old one.
+        Speech.Choose(LanguageChoice.Russian);
+        app.Protection.Set(true);
+        Speech.Choose(LanguageChoice.English);
+        foreach (var section in Enumerable.Range(0, window.Count))
+        {
+            window.Section = section;
+            await Pictures.Settle();
+            var words = Parts<TextBlock>(window).Select(block => block.Text).Append(window.Title)
+                .Concat(Parts<FrameworkElement>(window).Where(part => part.Name is not ("PART_Close" or "PART_Hide")).Select(AutomationProperties.GetName)); // Busy Garden 0.7.0 does not change these two.
+            Assert.Empty(words.Where(text => Regex.IsMatch(text, "[А-Яа-яЁё]") && text != "Русский").Distinct());
+        }
+
+        // The usual settings come back, and the choices of the window show them.
+        window.Section = 1;
+        (app.Settings.ProtectAtStart, app.Settings.ShowHint, app.Settings.CheckUpdates, app.Settings.Pair) = (false, false, false, "berry");
+        (app.Settings.Theme, app.Settings.Language, app.Settings.Animation, app.WithWindows) = ("Dark", "English", false, true);
+        app.Theme.ChoosePair("berry");
+        Press("Reset settings");
+        await Pictures.Settle();
+        Press("Cancel");
+        Assert.Equal("berry", app.Settings.Pair);
+        Press("Reset settings");
+        await Pictures.Settle();
+        Press("Reset");
+        Assert.Equal(JsonSerializer.Serialize(new AppSettings()), JsonSerializer.Serialize(AppSettings.Load()));
+        Assert.Equal((ThemeChoice.System, LanguageChoice.System, "old", false), (app.Theme.Choice, Speech.Choice, app.Theme.Pair.Id, app.WithWindows));
+        Assert.Equal(ProtectionState.On, app.Protection.State);
+        window.Section = 0;
+        Animations.User = false;
+        await Pictures.Settle();
+        Assert.Equal([true, false, true], Parts<CheckBox>(window).Where(check => check.IsVisible).Select(check => check.IsChecked == true));
+
+        // The cross hides the window and protection goes on; the exit closes everything.
+        window.Close();
+        await Pictures.Settle();
+        Assert.False(window.IsVisible);
+        Assert.Equal(ProtectionState.On, app.Protection.State);
+        Speech.Choose(LanguageChoice.Russian);
+        window.Show();
+        await Pictures.Settle();
+        Assert.Equal("Физалис", window.Title);
+        window.Close();
+        await Pictures.Settle();
+        app.End();
+        Assert.Empty(app.Windows);
+
+        void Press(string name) => Parts<Button>(window).Single(button => button.IsVisible && button.Content as string == name)
+            .RaiseEvent(new RoutedEventArgs(ButtonBase.ClickEvent));
+    }
+
+    private static IEnumerable<T> Parts<T>(DependencyObject root) where T : DependencyObject
+    {
+        for (var i = 0; i < VisualTreeHelper.GetChildrenCount(root); i++)
+        {
+            var child = VisualTreeHelper.GetChild(root, i);
+            if (child is T part) yield return part;
+            foreach (var inner in Parts<T>(child)) yield return inner;
+        }
     }
 }
