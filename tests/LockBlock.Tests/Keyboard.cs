@@ -30,18 +30,6 @@ internal sealed class OnGitHubFactAttribute : FactAttribute
 /// </summary>
 internal static class Keyboard
 {
-    // What is wrong in Busy Garden 0.7.0 itself. The list is exact: a repaired one has to leave it.
-    private static readonly string[] Garden =
-    [
-        .. from page in new[] { "section 0", "section 1", "section 2", "section 3", "section 4", "question" }
-           from button in new[] { "PART_Close", "PART_Hide" } select $"{page}: no frame, Button {button}",
-        "section 0: the frame has the color of the button, Button Turn protection off",
-        "section 2: the frame has the color of the button, Button DownloadButton Download in browser",
-        "question: the frame has the color of the button, Button Reset",
-        "section 3: the frame is cut, Button AttachButton Attach a screenshot",
-        "section 4: the frame is cut, Button Source code",
-    ];
-
     /// <summary>One of our windows has the keyboard of the computer.</summary>
     internal static bool Taken => GetWindowThreadProcessId(GetForegroundWindow(), out var owner) != 0 && owner == Environment.ProcessId;
 
@@ -101,6 +89,7 @@ internal static class Keyboard
         menu.Show();
         await Active(menu);
         Tests.Parts<Button>(menu).First().Focus(); // As the menu does when it opens by the icon.
+        await Pictures.Settle(); // The frame is drawn a moment later.
         problems.AddRange(await Around(menu, "menu"));
         var first = Keys.FocusedElement;
         await Press(Key.Down);
@@ -123,8 +112,7 @@ internal static class Keyboard
         Assert.False(window.IsVisible);
         window.Show();
         await Pictures.Settle();
-        Assert.True(problems.Order().SequenceEqual(Garden.Order()),
-            $"New:\n{string.Join("\n", problems.Except(Garden))}\nRepaired:\n{string.Join("\n", Garden.Except(problems))}");
+        Assert.True(problems.Count == 0, string.Join("\n", problems));
     }
 
     /// <summary>Tab until it comes back to where it started.</summary>
@@ -144,7 +132,7 @@ internal static class Keyboard
             var name = UIElementAutomationPeer.CreatePeerForElement(now)?.GetName();
             if (string.IsNullOrWhiteSpace(name)) problems.Add($"{where}: no name, {Tell(now)}");
             if (!Framed(now)) problems.Add($"{where}: no frame, {Tell(now)}");
-            else if (now is Button { Background: SolidColorBrush fill } && fill.Color == ((SolidColorBrush)now.FindResource("Accent")).Color)
+            else if (now is Button { Background: SolidColorBrush fill } && FrameColor(now) is var frame && (frame == null || frame == fill.Color))
                 problems.Add($"{where}: the frame has the color of the button, {Tell(now)}");
             if (Cut(now)) problems.Add($"{where}: the frame is cut, {Tell(now)}");
             await Press(Key.Tab);
@@ -169,6 +157,11 @@ internal static class Keyboard
     private static bool Framed(FrameworkElement element) => element is TextBoxBase
         ? Tests.Parts<Border>(element).Any(border => border.BorderBrush == element.FindResource("Accent"))
         : AdornerLayer.GetAdornerLayer(element)?.GetAdorners(element)?.Any(adorner => adorner.GetType().Name == "FocusVisualAdorner") == true;
+
+    // The main button is filled with the color of the usual frame, so it has a frame of another color.
+    private static Color? FrameColor(FrameworkElement element) =>
+        AdornerLayer.GetAdornerLayer(element)?.GetAdorners(element)?.Where(adorner => adorner.GetType().Name == "FocusVisualAdorner")
+            .SelectMany(Tests.Parts<Border>).Select(border => (border.BorderBrush as SolidColorBrush)?.Color).FirstOrDefault();
 
     private static string Focused() => (Keys.FocusedElement as ContentControl)?.Content as string ?? "";
 
