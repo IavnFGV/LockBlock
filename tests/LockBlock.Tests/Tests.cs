@@ -159,7 +159,7 @@ public sealed class Tests
     public void ReleasesOfVersionOneAreNotUpdates() => Assert.Null(BuildVersion.Parse("v1.0.1"));
 
     /// <summary>Every page, the menu and the hint in both languages and themes, and then the life of the same window.</summary>
-    [Fact]
+    [OnGitHubFact]
     public void AllWindowsAreDrawnAndLive()
     {
         var (path, folder, code) = (AppFolder.Path, Path.Combine(AppFolder.Path, "pictures"), -1);
@@ -168,9 +168,8 @@ public sealed class Tests
         {
             try
             {
-                if (!Keyboard.Allowed) Assert.False(Keyboard.Taken, "The pictures took the keyboard");
+                Assert.False(Keyboard.Taken, "The pictures took the keyboard");
                 await Live(app, window);
-                if (!Keyboard.Allowed) Assert.False(Keyboard.Taken, "The window took the keyboard");
             }
             catch (Exception error) { problem = error; }
         }));
@@ -218,7 +217,7 @@ public sealed class Tests
         await Pictures.Settle();
         Assert.Equal([true, false, true], Parts<CheckBox>(window).Where(check => check.IsVisible).Select(check => check.IsChecked == true));
 
-        if (Keyboard.Allowed) await Keyboard.Walk(app, window);
+        await Keyboard.Walk(app, window);
         app.Protection.Set(true);
         window.Section = 0;
 

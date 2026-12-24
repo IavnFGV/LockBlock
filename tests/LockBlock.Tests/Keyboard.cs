@@ -6,6 +6,7 @@ using System.Windows.Controls.Primitives;
 using System.Windows.Documents;
 using System.Windows.Input;
 using System.Windows.Interop;
+using System.Windows.Media;
 using BusyGarden.Wpf;
 using Xunit;
 using Keys = System.Windows.Input.Keyboard;
@@ -13,12 +14,33 @@ using Keys = System.Windows.Input.Keyboard;
 namespace LockBlock.Tests;
 
 /// <summary>
+/// Only on GitHub. Here the windows would be opened outside the screen, and once such a window took the keyboard from the person at the computer.
+/// </summary>
+internal sealed class OnGitHubFactAttribute : FactAttribute
+{
+    public OnGitHubFactAttribute()
+    {
+        if (Environment.GetEnvironmentVariable("GITHUB_ACTIONS") != "true") Skip = "Windows and the keyboard are checked on GitHub only";
+    }
+}
+
+/// <summary>
 /// Goes through the window and the menu with real keys only. The window has to be the active one for this,
 /// so it is done on GitHub and never on the computer of a person: it would take the keyboard away.
 /// </summary>
 internal static class Keyboard
 {
-    internal static bool Allowed => Environment.GetEnvironmentVariable("GITHUB_ACTIONS") == "true";
+    // What is wrong in Busy Garden 0.7.0 itself. The list is exact: a repaired one has to leave it.
+    private static readonly string[] Garden =
+    [
+        .. from where in new[] { "section 0", "section 1", "section 2", "section 3", "section 4", "question" }
+           from button in new[] { "PART_Close", "PART_Hide" } select $"{where}: no frame, Button {button}",
+        "section 0: the frame has the color of the button, Button Turn protection off",
+        "section 2: the frame has the color of the button, Button DownloadButton Download in browser",
+        "question: the frame has the color of the button, Button Reset",
+        "section 3: the frame is cut, Button AttachButton Attach a screenshot",
+        "section 4: the frame is cut, Button Source code",
+    ];
 
     /// <summary>One of our windows has the keyboard of the computer.</summary>
     internal static bool Taken => GetWindowThreadProcessId(GetForegroundWindow(), out var owner) != 0 && owner == Environment.ProcessId;
@@ -101,7 +123,8 @@ internal static class Keyboard
         Assert.False(window.IsVisible);
         window.Show();
         await Pictures.Settle();
-        Assert.True(problems.Count == 0, string.Join("\n", problems));
+        Assert.True(problems.Order().SequenceEqual(Garden.Order()),
+            $"New:\n{string.Join("\n", problems.Except(Garden))}\nRepaired:\n{string.Join("\n", Garden.Except(problems))}");
     }
 
     /// <summary>Tab until it comes back to where it started.</summary>
@@ -120,8 +143,10 @@ internal static class Keyboard
             seen.Add(now);
             var name = UIElementAutomationPeer.CreatePeerForElement(now)?.GetName();
             if (string.IsNullOrWhiteSpace(name)) problems.Add($"{where}: no name, {Tell(now)}");
-            // Busy Garden 0.7.0 has no layer for the frame in the header of a window.
-            if (now.Name is not ("PART_Close" or "PART_Hide") && !Framed(now)) problems.Add($"{where}: no frame, {Tell(now)}");
+            if (!Framed(now)) problems.Add($"{where}: no frame, {Tell(now)}");
+            else if (now is Button { Background: SolidColorBrush fill } && fill.Color == ((SolidColorBrush)now.FindResource("Accent")).Color)
+                problems.Add($"{where}: the frame has the color of the button, {Tell(now)}");
+            if (Cut(now)) problems.Add($"{where}: the frame is cut, {Tell(now)}");
             await Press(Key.Tab);
         }
         problems.AddRange(Tests.Parts<Control>(window)
@@ -130,8 +155,17 @@ internal static class Keyboard
         return problems;
     }
 
-    // The frame is an adorner; a field changes its own edge. How well it is seen is for the eye:
-    // in Busy Garden 0.7.0 it has the color of the main button and is lost on it.
+    // The frame lies on the edge of the element, and the nearest page that scrolls cuts it.
+    private static bool Cut(FrameworkElement element)
+    {
+        DependencyObject? at = element;
+        while (at != null && at is not ScrollContentPresenter) at = VisualTreeHelper.GetParent(at);
+        if (at is not ScrollContentPresenter page) return false;
+        var place = element.TransformToAncestor(page).TransformBounds(new(element.RenderSize));
+        return place.Left < -.5 || place.Top < -.5 || place.Right > page.ActualWidth + .5 || place.Bottom > page.ActualHeight + .5;
+    }
+
+    // The frame is an adorner; a field changes its own edge.
     private static bool Framed(FrameworkElement element) => element is TextBoxBase
         ? Tests.Parts<Border>(element).Any(border => border.BorderBrush == element.FindResource("Accent"))
         : AdornerLayer.GetAdornerLayer(element)?.GetAdorners(element)?.Any(adorner => adorner.GetType().Name == "FocusVisualAdorner") == true;
@@ -144,7 +178,8 @@ internal static class Keyboard
         Assert.Equal(name, Focused());
     }
 
-    private static string Tell(FrameworkElement element) => $"{element.GetType().Name} {element.Name} {(element as ContentControl)?.Content as string}";
+    private static string Tell(FrameworkElement element) =>
+        string.Join(" ", new[] { element.GetType().Name, element.Name, (element as ContentControl)?.Content as string }.Where(part => !string.IsNullOrEmpty(part)));
 
     private static async Task Active(Window window)
     {
