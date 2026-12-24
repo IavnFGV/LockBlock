@@ -89,6 +89,7 @@ internal static class Keyboard
         menu.Show();
         await Active(menu);
         Tests.Parts<Button>(menu).First().Focus(); // As the menu does when it opens by the icon.
+        await Pictures.Settle(); // The frame is drawn a moment later.
         problems.AddRange(await Around(menu, "menu"));
         var first = Keys.FocusedElement;
         await Press(Key.Down);
