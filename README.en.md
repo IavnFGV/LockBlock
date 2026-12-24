@@ -15,6 +15,7 @@ Start it, and that is all: protection turns on by itself. **While the lantern bu
 
 - A click on the lantern near the clock opens the menu: protection on or off, settings, exit.
 - A double click opens the window of the program.
+- The cross only hides the window, protection goes on. Exit in the menu closes the program.
 - A hint near the clock tells about every change.
 
 <img src="docs/images/en/menu.png" alt="The menu near the clock" width="300"> <img src="docs/images/en/hint.png" alt="The hint: the screen stays on" width="320">
@@ -30,17 +31,18 @@ If you have LockBlock 1, close it first: right-click its icon, Exit. If it start
 ## Settings
 
 - **Protection:** turn it on at start, start the program with Windows, show a hint near the clock.
-- **Look:** light or dark, colors, language (English, Russian), animation.
+- **Look:** light or dark, colors, language (English, Russian, changes at once), animation. At the very bottom, Reset settings makes all of them as at the first start.
 
 ![Look](docs/images/en/look.png)
 
-The settings are in `%LOCALAPPDATA%\LockBlock`. They stay when the program is updated or removed.
+The settings are in `%LOCALAPPDATA%\LockBlock`. They stay when the program is updated or removed. If the file of settings is broken, the program opens with the usual ones and keeps the file beside them as `settings.broken.json`.
 
 ## Updates and feedback
 
-- **Update:** the program shows the installed version, the new one and what has changed, with a button to update. It asks GitHub only for the list of versions.
+- **Update:** the program shows the installed version, the new one and what has changed, with a button to update. The program asks GitHub for the list of versions by itself after the start and once a day; this can be turned off. It downloads only when you press the button.
 - **Write to the developer:** a message is sent only when you press the button, and you see everything in it first. If it cannot be sent, an archive is saved to the disk.
 - **The journal** holds only the times when protection went on and off, and errors. The program does not know what is on your screen.
+- **On the network** the program turns only to GitHub and to the author's feedback server.
 
 ## Why Physalis
 

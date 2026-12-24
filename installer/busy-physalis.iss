@@ -6,7 +6,7 @@ AppName={cm:Name}
 AppVersion={#Version}
 AppVerName={cm:Name} {#Version}
 AppPublisher=IavnFGV
-VersionInfoDescription=Busy Physalis {#Version}
+VersionInfoDescription=Busy Physalis – keeps the screen on
 DefaultDirName={localappdata}\Programs\BusyPhysalis
 DisableDirPage=no
 DisableProgramGroupPage=yes
@@ -25,7 +25,7 @@ SolidCompression=yes
 WizardStyle=modern
 SetupIconFile=..\src\LockBlock\app.ico
 UninstallDisplayIcon={app}\app\LockBlock.exe
-UninstallDisplayName={cm:Name}
+UninstallDisplayName={cm:Title}
 SetupLogging=yes
 ; Windows' own "close the applications" would also offer to close an editor or a browser.
 CloseApplications=no
@@ -35,9 +35,16 @@ RestartApplications=no
 Name: "ru"; MessagesFile: "compiler:Languages\Russian.isl"
 Name: "en"; MessagesFile: "compiler:Default.isl"
 
+[Messages]
+; The name together with what it does: the same words as Title.
+ru.SetupWindowTitle=Физалис – не даёт экрану погаснуть
+en.SetupWindowTitle=Busy Physalis – keeps the screen on
+
 [CustomMessages]
 ru.Name=Физалис
 en.Name=Busy Physalis
+ru.Title=Физалис – не даёт экрану погаснуть
+en.Title=Busy Physalis – keeps the screen on
 ru.Autostart=Запускать Физалис вместе с Windows
 en.Autostart=Start Busy Physalis with Windows
 ru.Show=Открыть Физалис

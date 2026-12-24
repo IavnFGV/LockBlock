@@ -14,7 +14,7 @@ internal sealed class App(bool demo, bool updated, OldCopy? old) : Application
     private TrayMenu? menu;
     private TrayHint? hint;
     private MainWindow? window;
-    private bool closing;
+    private bool closing, pretended;
 
     internal AppSettings Settings { get; private set; } = new();
     internal Protection Protection { get; private set; } = null!;
@@ -36,7 +36,7 @@ internal sealed class App(bool demo, bool updated, OldCopy? old) : Application
         if (Still) return;
         var first = !AppSettings.Exist;
         Settings = AppSettings.Load();
-        if (first) Settings.Save();
+        if (!AppSettings.Exist) Settings.Save(); // Also when a broken file was put aside.
         Prepare(demo, power.Enable, power.Disable);
         Animations.User = Settings.Animation;
         DispatcherUnhandledException += (_, error) =>
@@ -54,31 +54,31 @@ internal sealed class App(bool demo, bool updated, OldCopy? old) : Application
         Services.Log(Protection.State);
         Protection.Changed += Follow;
 
-        tray = new TrayIcon((_, _) => { }, Tip());
+        tray = new TrayIcon((_, _) => { }, Phrases.Tip(Protection.State));
         tray.Follow(Theme.Flower, lantern);
         tray.MenuAsked += () => { hint?.Leave(); menu!.Toggle(tray.Bounds()); };
         tray.OpenAsked += () => { menu!.Dismiss(); ShowWindow(); };
         Services.Checked += Fill;
         Tell();
+        Speech.Changed += Tell;
 
         if (Services.Install.TakeResult(updated) is var (version, problem))
-            Say(problem == null ? Speech.Of("Физалис обновлён", "Busy Physalis is updated") : Speech.Of("Обновить не удалось", "The update did not work"),
-                problem ?? Speech.Of($"Версия {version.Product}, сборка {version.Build}.", $"Version {version.Product}, build {version.Build}."), longer: true);
+            Say(problem == null ? Speech.Text("hint.updated") : Speech.Text("hint.update-failed"),
+                problem ?? Speech.Text("hint.updated-more", version.Product, version.Build), longer: true);
         else if (Protection.State == ProtectionState.Failed) Say(Phrases.State(Protection.State), Phrases.Hint(Protection.State));
-        else if (instead || first && OldRuns) Say(Speech.Of("LockBlock теперь Физалис", "LockBlock is now Busy Physalis"),
-            Speech.Of("Всё работает как раньше, запуск вместе с Windows сохранён.", "Everything works as before, the start with Windows is kept."), longer: true);
-        else if (first) Say(Speech.Of("Физалис живёт здесь", "Busy Physalis lives here"),
-            Speech.Of("Фонарик горит – экран не погаснет. Щёлкните по нему, чтобы открыть меню.", "While the lantern burns, the screen stays on. Click it to open the menu."), longer: true);
+        else if (instead || first && OldRuns) Say(Speech.Text("hint.renamed"), Speech.Text("hint.renamed-more"), longer: true);
+        else if (first) Say(Speech.Text("hint.first"), Speech.Text("hint.first-more"), longer: true);
         if (demo) ShowWindow();
-        _ = Services.CheckQuietly();
+        Services.Start();
     }
 
     private void Prepare(bool demo, Func<bool> enable, Action disable)
     {
+        Speech.Load(typeof(App).Assembly);
         Speech.Choose(AppSettings.Choice<LanguageChoice>(Settings.Language));
         var pair = BusyGarden.Motion.Data.Colors.Current.Pairs.Any(pair => pair.Id == Settings.Pair) ? Settings.Pair : null;
         Theme = Theme.Attach(this, "physalis", pair, AppSettings.Choice<ThemeChoice>(Settings.Theme));
-        Services = new Services(demo);
+        Services = new Services(demo, () => Settings.CheckUpdates);
         Protection = new Protection(enable, disable);
     }
 
@@ -89,19 +89,55 @@ internal sealed class App(bool demo, bool updated, OldCopy? old) : Application
         Protection.Set(true);
         lantern = new LanternState(true, RayMotion.Current);
         Protection.Changed += Follow;
+        Services.Checked += Fill;
+        Tell();
+        Speech.Changed += Tell;
+    }
+
+    /// <summary>The start together with Windows. A trial copy does not touch it.</summary>
+    internal bool WithWindows
+    {
+        get => demo || Still ? pretended : StartupRegistration.IsEnabled();
+        set
+        {
+            if (demo || Still) pretended = value;
+            else StartupRegistration.SetEnabled(value);
+        }
+    }
+
+    /// <summary>All settings as at the first start. What protection does now stays.</summary>
+    /// <returns>False when the disk did not take them.</returns>
+    internal bool Reset()
+    {
+        Settings = new();
+        var saved = Settings.Save();
+        if (WithWindows) WithWindows = false; // The line of another copy is not ours.
+        Animations.User = Settings.Animation;
+        Theme.Choose(ThemeChoice.System);
+        Theme.ChoosePair(Theme.Flower.Pair ?? Theme.Flower.Id);
+        Speech.Choose(LanguageChoice.System); // The last: the window reads everything again after it.
+        return saved;
+    }
+
+    /// <summary>The cross only hides the window, so here everything is closed for good.</summary>
+    internal void End()
+    {
+        closing = true;
+        window?.CloseForGood();
+        menu?.CloseForGood();
+        hint?.Close();
+        Shutdown();
     }
 
     protected override void OnExit(ExitEventArgs e)
     {
         closing = true;
         window?.Stop();
+        Services?.Dispose();
         power.Dispose();
         tray?.Dispose();
         base.OnExit(e);
     }
-
-    private static string Tip(ProtectionState state) => $"{Phrases.Name}: {char.ToLowerInvariant(Phrases.State(state)[0])}{Phrases.State(state)[1..]}";
-    private string Tip() => Tip(Protection.State);
 
     // Everything that shows the state follows it from here.
     private void Follow()
@@ -113,21 +149,22 @@ internal sealed class App(bool demo, bool updated, OldCopy? old) : Application
         Fill();
         if (Still) return;
         Services.Log(state);
-        tray?.Update(Tip());
+        tray?.Update(Phrases.Tip(state));
         if (Settings.ShowHint || state == ProtectionState.Failed) Say(Phrases.State(state), Phrases.Hint(state));
     }
 
     private void Say(string words, string more, bool longer = false) => hint!.Say(words, more, tray!.Bounds(), longer);
 
     /// <summary>The menu and the hint have their language from the beginning, so another one brings new ones.</summary>
-    internal void Tell()
+    private void Tell()
     {
+        if (closing) return;
         menu?.CloseForGood();
         hint?.Close();
         menu = new TrayMenu(Phrases.Name) { Unwatched = Still, Sign = new FlowerSign { Width = 30, Height = 30, Stage = lantern } };
         hint = new TrayHint(Phrases.Name) { Sign = new FlowerSign { Stage = lantern } };
         hint.Clicked += ShowWindow;
-        tray?.Update(Tip());
+        tray?.Update(Phrases.Tip(Protection.State));
         Fill();
     }
 
@@ -141,8 +178,8 @@ internal sealed class App(bool demo, bool updated, OldCopy? old) : Application
         menu.Items =
         [
             new(Protection.State == ProtectionState.On ? Phrases.Action(ProtectionState.On) : Phrases.Action(ProtectionState.Off), Protection.Toggle) { Icon = "power" },
-            new(Speech.Of("Настройки", "Settings"), ShowWindow) { Icon = "settings", Dot = Services.HasUpdate ? Speech.Of("есть новая версия", "there is a new version") : null },
-            new(Speech.Of("Выйти", "Exit"), Shutdown) { Separated = true },
+            new(Speech.Text("menu.settings"), ShowWindow) { Icon = "settings", Dot = Services.HasUpdate ? Speech.Text("menu.new-version") : null },
+            new(Speech.Text("menu.exit"), End) { Separated = true },
         ];
     }
 
@@ -151,9 +188,9 @@ internal sealed class App(bool demo, bool updated, OldCopy? old) : Application
         if (tray == null || closing) return; // A second copy may ask before this one is ready.
         hint?.Leave();
         window ??= Make();
+        if (window.WindowState == WindowState.Minimized) window.WindowState = WindowState.Normal; // It may also be hidden from there.
         if (window.IsVisible)
         {
-            if (window.WindowState == WindowState.Minimized) window.WindowState = WindowState.Normal;
             window.Activate();
             return;
         }
@@ -172,25 +209,10 @@ internal sealed class App(bool demo, bool updated, OldCopy? old) : Application
 
     private MainWindow Make()
     {
-        var made = new MainWindow(this) { Icon = IconPicture.ForWindow(LanternPainter.Icon(Theme.Flower, () => LanternPose.Lit)) };
-        made.Closed += (closed, _) => { if (window == closed) window = null; }; // Another language brings a new window.
+        var made = new MainWindow(this);
+        void Dress() => made.Icon = IconPicture.ForWindow(LanternPainter.Icon(Theme.Flower, () => LanternPose.Lit));
+        Dress();
+        Theme.IconChanged += Dress; // The window lives as long as the program.
         return made;
-    }
-
-    /// <summary>Another language: an open window keeps its own, so it is made anew in the same place.</summary>
-    internal void Retell(LanguageChoice choice)
-    {
-        Speech.Choose(choice);
-        Tell();
-        var before = window;
-        window = Make();
-        if (before != null)
-        {
-            (window.WindowStartupLocation, window.Left, window.Top) = (WindowStartupLocation.Manual, before.Left, before.Top);
-            (window.Width, window.Height, window.AppearOnShow) = (before.Width, before.Height, false);
-            window.Section = before.Section;
-        }
-        window.Show();
-        before?.CloseForGood();
     }
 }

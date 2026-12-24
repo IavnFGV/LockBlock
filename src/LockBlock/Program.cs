@@ -17,7 +17,7 @@ internal static class Program
         using var old = demo ? null : new OldCopy();
         var app = new App(demo, arguments.Contains("--updated"), old);
         var shown = ThreadPool.RegisterWaitForSingleObject(show, (_, _) => app.Dispatcher.BeginInvoke(app.ShowWindow), null, Timeout.Infinite, false);
-        var left = ThreadPool.RegisterWaitForSingleObject(leave, (_, _) => app.Dispatcher.BeginInvoke(() => app.Shutdown()), null, Timeout.Infinite, true);
+        var left = ThreadPool.RegisterWaitForSingleObject(leave, (_, _) => app.Dispatcher.BeginInvoke(app.End), null, Timeout.Infinite, true);
         try { return app.Run(); }
         finally { shown.Unregister(null); left.Unregister(null); }
     }
