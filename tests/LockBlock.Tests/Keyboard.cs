@@ -131,7 +131,7 @@ internal static class Keyboard
             var name = UIElementAutomationPeer.CreatePeerForElement(now)?.GetName();
             if (string.IsNullOrWhiteSpace(name)) problems.Add($"{where}: no name, {Tell(now)}");
             if (!Framed(now)) problems.Add($"{where}: no frame, {Tell(now)}");
-            else if (now is Button { Background: SolidColorBrush fill } && fill.Color == ((SolidColorBrush)now.FindResource("Accent")).Color)
+            else if (now is Button { Background: SolidColorBrush fill } && FrameColor(now) is var frame && (frame == null || frame == fill.Color))
                 problems.Add($"{where}: the frame has the color of the button, {Tell(now)}");
             if (Cut(now)) problems.Add($"{where}: the frame is cut, {Tell(now)}");
             await Press(Key.Tab);
@@ -156,6 +156,11 @@ internal static class Keyboard
     private static bool Framed(FrameworkElement element) => element is TextBoxBase
         ? Tests.Parts<Border>(element).Any(border => border.BorderBrush == element.FindResource("Accent"))
         : AdornerLayer.GetAdornerLayer(element)?.GetAdorners(element)?.Any(adorner => adorner.GetType().Name == "FocusVisualAdorner") == true;
+
+    // The main button is filled with the color of the usual frame, so it has a frame of another color.
+    private static Color? FrameColor(FrameworkElement element) =>
+        AdornerLayer.GetAdornerLayer(element)?.GetAdorners(element)?.Where(adorner => adorner.GetType().Name == "FocusVisualAdorner")
+            .SelectMany(Tests.Parts<Border>).Select(border => (border.BorderBrush as SolidColorBrush)?.Color).FirstOrDefault();
 
     private static string Focused() => (Keys.FocusedElement as ContentControl)?.Content as string ?? "";
 
