@@ -33,8 +33,8 @@ internal static class Keyboard
     // What is wrong in Busy Garden 0.7.0 itself. The list is exact: a repaired one has to leave it.
     private static readonly string[] Garden =
     [
-        .. from where in new[] { "section 0", "section 1", "section 2", "section 3", "section 4", "question" }
-           from button in new[] { "PART_Close", "PART_Hide" } select $"{where}: no frame, Button {button}",
+        .. from page in new[] { "section 0", "section 1", "section 2", "section 3", "section 4", "question" }
+           from button in new[] { "PART_Close", "PART_Hide" } select $"{page}: no frame, Button {button}",
         "section 0: the frame has the color of the button, Button Turn protection off",
         "section 2: the frame has the color of the button, Button DownloadButton Download in browser",
         "question: the frame has the color of the button, Button Reset",
