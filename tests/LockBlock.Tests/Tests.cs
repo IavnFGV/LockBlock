@@ -193,7 +193,7 @@ public sealed class Tests
             window.Section = section;
             await Pictures.Settle();
             var words = Parts<TextBlock>(window).Select(block => block.Text).Append(window.Title)
-                .Concat(Parts<FrameworkElement>(window).Where(part => part.Name is not ("PART_Close" or "PART_Hide")).Select(AutomationProperties.GetName)); // Busy Garden 0.7.0 does not change these two.
+                .Concat(Parts<FrameworkElement>(window).Select(AutomationProperties.GetName));
             Assert.Empty(words.Where(text => Regex.IsMatch(text, "[А-Яа-яЁё]") && text != "Русский").Distinct());
         }
 

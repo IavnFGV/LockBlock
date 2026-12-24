@@ -30,18 +30,6 @@ internal sealed class OnGitHubFactAttribute : FactAttribute
 /// </summary>
 internal static class Keyboard
 {
-    // What is wrong in Busy Garden 0.7.0 itself. The list is exact: a repaired one has to leave it.
-    private static readonly string[] Garden =
-    [
-        .. from page in new[] { "section 0", "section 1", "section 2", "section 3", "section 4", "question" }
-           from button in new[] { "PART_Close", "PART_Hide" } select $"{page}: no frame, Button {button}",
-        "section 0: the frame has the color of the button, Button Turn protection off",
-        "section 2: the frame has the color of the button, Button DownloadButton Download in browser",
-        "question: the frame has the color of the button, Button Reset",
-        "section 3: the frame is cut, Button AttachButton Attach a screenshot",
-        "section 4: the frame is cut, Button Source code",
-    ];
-
     /// <summary>One of our windows has the keyboard of the computer.</summary>
     internal static bool Taken => GetWindowThreadProcessId(GetForegroundWindow(), out var owner) != 0 && owner == Environment.ProcessId;
 
@@ -123,8 +111,7 @@ internal static class Keyboard
         Assert.False(window.IsVisible);
         window.Show();
         await Pictures.Settle();
-        Assert.True(problems.Order().SequenceEqual(Garden.Order()),
-            $"New:\n{string.Join("\n", problems.Except(Garden))}\nRepaired:\n{string.Join("\n", Garden.Except(problems))}");
+        Assert.True(problems.Count == 0, string.Join("\n", problems));
     }
 
     /// <summary>Tab until it comes back to where it started.</summary>
