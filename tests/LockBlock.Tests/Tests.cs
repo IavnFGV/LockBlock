@@ -159,23 +159,27 @@ public sealed class Tests
     public void ReleasesOfVersionOneAreNotUpdates() => Assert.Null(BuildVersion.Parse("v1.0.1"));
 
     /// <summary>Every page, the menu and the hint in both languages and themes, and then the life of the same window.</summary>
-    [Fact]
+    [OnGitHubFact]
     public void AllWindowsAreDrawnAndLive()
     {
         var (path, folder, code) = (AppFolder.Path, Path.Combine(AppFolder.Path, "pictures"), -1);
         Exception? problem = null; // Or the test would only say that something is wrong.
         var thread = new Thread(() => code = Pictures.Make(folder, async (app, window) =>
         {
-            try { await Live(app, window); }
+            try
+            {
+                Assert.False(Keyboard.Taken, "The pictures took the keyboard");
+                await Live(app, window);
+            }
             catch (Exception error) { problem = error; }
         }));
         thread.SetApartmentState(ApartmentState.STA);
         thread.Start();
         thread.Join();
         AppFolder.Path = path;
-        Assert.Null(problem);
+        Assert.True(problem == null, problem?.ToString());
         Assert.Equal(0, code);
-        Assert.Equal(1 + 4 * (12 + 5), Directory.GetFiles(folder, "*.png").Length);
+        Assert.Equal(1 + 4 * (12 + 5 + 5), Directory.GetFiles(folder, "*.png").Length);
     }
 
     private static async Task Live(App app, MainWindow window)
@@ -213,6 +217,10 @@ public sealed class Tests
         await Pictures.Settle();
         Assert.Equal([true, false, true], Parts<CheckBox>(window).Where(check => check.IsVisible).Select(check => check.IsChecked == true));
 
+        await Keyboard.Walk(app, window);
+        app.Protection.Set(true);
+        window.Section = 0;
+
         // The cross hides the window and protection goes on; the exit closes everything.
         window.Close();
         await Pictures.Settle();
@@ -231,7 +239,7 @@ public sealed class Tests
             .RaiseEvent(new RoutedEventArgs(ButtonBase.ClickEvent));
     }
 
-    private static IEnumerable<T> Parts<T>(DependencyObject root) where T : DependencyObject
+    internal static IEnumerable<T> Parts<T>(DependencyObject root) where T : DependencyObject
     {
         for (var i = 0; i < VisualTreeHelper.GetChildrenCount(root); i++)
         {

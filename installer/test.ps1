@@ -1,6 +1,7 @@
 # Installs the program, updates it to the next build and removes it, for real. Only for a disposable Windows.
 # Nothing is stopped except what this script started.
-param([string]$SetupPath, [string]$NextSetup)
+# -Rest also watches the memory for so many minutes.
+param([string]$SetupPath, [string]$NextSetup, [int]$Rest = 0)
 $ErrorActionPreference = 'Stop'
 $root = Split-Path $PSScriptRoot
 if (-not $SetupPath) { $SetupPath = "$root\dist\*-setup.exe" }
@@ -49,6 +50,28 @@ function Hide-Window($Process) {
     foreach ($i in 1..20) { Start-Sleep -Milliseconds 500; $Process.Refresh(); if ($Process.HasExited -or $Process.MainWindowHandle -eq [IntPtr]::Zero) { break } }
     Check (-not $Process.HasExited -and $Process.MainWindowHandle -eq [IntPtr]::Zero) 'the cross only hides the window'
 }
+# Nobody touches the program and its window is hidden: less than 1 % of one core.
+function Measure-Rest($Process) {
+    Start-Sleep 20 # The first look for a new version is over.
+    $Process.Refresh()
+    $before = $Process.TotalProcessorTime.TotalMilliseconds
+    $clock = [Diagnostics.Stopwatch]::StartNew()
+    Start-Sleep 60
+    $Process.Refresh()
+    $spent = $Process.TotalProcessorTime.TotalMilliseconds - $before
+    $share = 100 * $spent / $clock.Elapsed.TotalMilliseconds
+    Write-Host ('at rest for a minute: {0:0} ms of the processor, {1:0.000} % of one core' -f $spent, $share)
+    Check ($share -lt 1) 'at rest it takes less than 1 % of one core'
+    if (-not $Rest) { return }
+    $first = $Process.PrivateMemorySize64
+    foreach ($minute in 0..$Rest) {
+        if ($minute) { Start-Sleep 60; $Process.Refresh() }
+        Write-Host ('minute {0}: private {1:0.0} MB, working set {2:0.0} MB' -f $minute, ($Process.PrivateMemorySize64 / 1MB), ($Process.WorkingSet64 / 1MB))
+    }
+    $growth = 100 * ($Process.PrivateMemorySize64 - $first) / $first
+    Write-Host ('growth of private memory: {0:0.0} %' -f $growth)
+    Check ($growth -le 10) 'the memory does not grow'
+}
 # Closing the window only hides it: the program lives near the clock.
 function Leave($Process, $What) {
     $leave = [Threading.EventWaitHandle]::OpenExisting("Local\LockBlock.Exit.$($Process.Id)")
@@ -82,6 +105,8 @@ try {
     [void](Start-Process $exe -PassThru).WaitForExit(15000)
     Wait-Window $window 'the hidden window comes back'
     Hide-Window $window
+    Measure-Rest $window
+    Check ((Requests) -match 'LockBlock\.exe') 'and protection is still on'
     Check (Test-Path "$env:LOCALAPPDATA\LockBlock\settings.json") 'settings are outside the program'
     $journal = Get-Content "$env:LOCALAPPDATA\LockBlock\events.jsonl" -Raw -Encoding UTF8
     $journal | Out-Host
