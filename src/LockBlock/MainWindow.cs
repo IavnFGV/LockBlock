@@ -217,7 +217,7 @@ internal sealed class MainWindow : BusyGardenWindow
             (question.Visibility, ask.Visibility) = asking ? (Visibility.Visible, Visibility.Collapsed) : (Visibility.Collapsed, Visibility.Visible);
             done.Text = "";
             var next = asking ? no : ask;
-            next.Focus();
+            if (IsActive) next.Focus(); // A window for pictures must not take the keyboard from the user.
             if (!asking) return;
             question.UpdateLayout();
             question.BringIntoView();

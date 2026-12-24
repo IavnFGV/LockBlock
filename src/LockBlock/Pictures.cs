@@ -65,6 +65,8 @@ internal static class Pictures
         app.Services.Find();
         (window.Width, window.Height) = (window.MinWidth, window.MinHeight);
         await Everywhere(() => Sections("narrow")); // Also with a new version.
+        (window.Width, window.Height) = (1400, 900);
+        await Everywhere(() => Sections("wide"));
         return window;
 
         string Name() => (Speech.Russian ? "" : "english-") + (app.Theme.Dark ? "dark" : "light");
