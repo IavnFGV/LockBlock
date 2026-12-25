@@ -6,6 +6,10 @@ namespace LockBlock;
 /// <summary>The choices of the user.</summary>
 public sealed class AppSettings
 {
+    /// <summary>Raised when an older version would read the file wrongly. A file without the number is as old as the first ones.</summary>
+    internal const int Known = 1;
+    public int Schema { get; set; } = Known;
+
     /// <summary>Turn protection on when the program starts.</summary>
     public bool ProtectAtStart { get; set; } = true;
     public bool ShowHint { get; set; } = true;
@@ -20,14 +24,14 @@ public sealed class AppSettings
     /// <summary>False before the very first start of a version with settings.</summary>
     internal static bool Exist => File.Exists(AppFolder.Of("settings.json"));
 
-    /// <summary>A file that cannot be understood is put aside, or the next Save would wipe it.</summary>
+    /// <summary>A file that cannot be understood, or is of a newer version, is put aside, or the next Save would wipe it.</summary>
     public static AppSettings Load()
     {
         var file = AppFolder.Of("settings.json");
         try
         {
             if (!Exist) return new();
-            try { return JsonSerializer.Deserialize<AppSettings>(File.ReadAllText(file)) ?? throw new JsonException(); }
+            try { return JsonSerializer.Deserialize<AppSettings>(File.ReadAllText(file)) is { Schema: >= 1 and <= Known } settings ? settings : throw new JsonException(); }
             catch (JsonException) { File.Move(file, AppFolder.Of("settings.broken.json"), overwrite: true); }
         }
         catch (Exception error) when (error is IOException or UnauthorizedAccessException) { }
