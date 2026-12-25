@@ -35,11 +35,11 @@ If you have LockBlock 1, close it first: right-click its icon, Exit. If it start
 
 ![Look](docs/images/en/look.png)
 
-The settings are in `%LOCALAPPDATA%\LockBlock`. They stay when the program is updated or removed. If the file of settings is broken, the program opens with the usual ones and keeps the file beside them as `settings.broken.json`.
+The settings are in `%LOCALAPPDATA%\LockBlock`. They stay when the program is updated or removed. If the file of settings is broken or is of a newer version, the program opens with the usual ones and keeps the file beside them as `settings.broken.json`.
 
 ## Updates and feedback
 
-- **Update:** the program shows the installed version, the new one and what has changed, with a button to update. The program asks GitHub for the list of versions by itself after the start and once a day; this can be turned off. It downloads only when you press the button.
+- **Update:** the program shows the installed version, the new one and what has changed, with a button to update. The program asks GitHub for the list of versions after the start, once a day and when you open this page. Its own checks can be turned off there. It downloads only when you press the button.
 - **Write to the developer:** a message is sent only when you press the button, and you see everything in it first. If it cannot be sent, an archive is saved to the disk.
 - **The journal** holds only the times when protection went on and off, and errors. The program does not know what is on your screen.
 - **On the network** the program turns only to GitHub and to the author's feedback server.

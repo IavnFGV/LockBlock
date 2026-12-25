@@ -72,6 +72,8 @@ public sealed class Tests
         Assert.True(new AppSettings { ProtectAtStart = false, ShowHint = false, Language = "English", Pair = "berry" }.Save());
         var read = AppSettings.Load();
         Assert.Equal((false, false, true, "English", "berry"), (read.ProtectAtStart, read.ShowHint, read.Animation, read.Language, read.Pair));
+        File.WriteAllText(AppFolder.Of("settings.json"), """{ "ShowHint": false }"""); // Written before the number of the schema.
+        Assert.False(AppSettings.Load().ShowHint);
         File.Delete(AppFolder.Of("settings.json"));
     }
 
@@ -79,6 +81,7 @@ public sealed class Tests
     [InlineData("{ broken")]
     [InlineData("null")]
     [InlineData("""{ "Theme": 3 }""")]
+    [InlineData("""{ "Schema": 2, "ProtectAtStart": false }""")] // Of a newer version.
     public void BrokenSettingsAreKeptAside(string text)
     {
         Directory.CreateDirectory(AppFolder.Path);
