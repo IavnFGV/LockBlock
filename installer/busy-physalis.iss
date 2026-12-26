@@ -170,3 +170,5 @@ begin
     (CompareText(Command, '"' + ExpandConstant('{app}\app\LockBlock.exe') + '"') = 0) then
     RegDeleteValue(HKCU, RunKey, 'LockBlock');
 end;
+
+#include "..\busy-garden\installer\progress.iss"

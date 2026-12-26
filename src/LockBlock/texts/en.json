@@ -13,7 +13,6 @@
   "hint.first-more": "While the lantern burns, the screen stays on. Click it to open the menu.",
   "hint.renamed": "LockBlock is now Busy Physalis",
   "hint.renamed-more": "Everything works as before, the start with Windows is kept.",
-  "hint.update-failed": "The update did not work",
   "hint.updated": "Busy Physalis is updated",
   "hint.updated-more": "Version {0}, build {1}.",
   "menu.exit": "Exit",

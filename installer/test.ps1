@@ -22,7 +22,10 @@ $names = 'Busy Physalis', (-join [char[]](0x424, 0x438, 0x437, 0x430, 0x43B, 0x4
 $oldData = $env:LOCALAPPDATA
 $env:LOCALAPPDATA = "$work\data"
 $demoData = "$env:LOCALAPPDATA\LockBlock\demo"
-$window = $worker = $null
+$window = $worker = $helper = $null
+Add-Type 'using System; using System.Runtime.InteropServices; public static class Hang {
+    [DllImport("ntdll.dll")] public static extern int NtSuspendProcess(IntPtr process);
+    [DllImport("ntdll.dll")] public static extern int NtResumeProcess(IntPtr process); }'
 # With the UTF-8 code page Windows PowerShell starts the input of every program with a byte order mark.
 [Console]::InputEncoding = New-Object Text.UTF8Encoding($false)
 
@@ -82,6 +85,34 @@ function Leave($Process, $What) {
 function Start-Physalis { $process = Start-Process $exe '--demo' -PassThru; $null = $process.Handle; Wait-Window $process 'the program is on the screen'; $process }
 # Needs administrator rights, as on the build server.
 function Requests { $all = powercfg /requests | Out-String; if ($LASTEXITCODE) { throw 'powercfg did not answer' }; $all }
+# As the button in the updates window does, without downloading. The program is asked to leave by the caller.
+function Start-Worker($File, $Parent) {
+    $start = New-Object Diagnostics.ProcessStartInfo "$env:SystemRoot\System32\WindowsPowerShell\v1.0\powershell.exe"
+    $start.Arguments = "-NoLogo -NoProfile -NonInteractive -ExecutionPolicy Bypass -File `"$app\installer\update.ps1`""
+    $start.UseShellExecute = $false
+    $start.CreateNoWindow = $start.RedirectStandardInput = $start.RedirectStandardOutput = $true
+    $values = @{ FILE = $File; HASH = (Get-FileHash -LiteralPath $File -Algorithm SHA256).Hash; ROOT = $app; PARENT = "$($Parent.Id)"; PARENT_EXE = $exe
+        RECEIPT = $receipt; TAG = "v$(Get-Version $next)"; DEMO = '1'; EXTRA = "/PROGRESS=`"$work\progress.txt`" /LOG=`"$([IO.Path]::ChangeExtension($receipt, '.log'))`"" }
+    foreach ($name in $values.Keys) { $start.EnvironmentVariables["APP_UPDATE_$name"] = $values[$name] }
+    $script:worker = [Diagnostics.Process]::Start($start)
+    Check ((Read-Worker) -eq 'READY') 'the updater has checked the installer'
+    $worker.StandardInput.WriteLine('GO')
+    Check ((Read-Worker) -eq 'GO') 'the updater remembers what it is doing'
+    $worker.StandardInput.WriteLine('EXIT')
+    $worker.StandardInput.Close()
+}
+# The program that was started by somebody else, with these words in its command line.
+function Wait-Program($Words, $Old) {
+    foreach ($i in 1..80) {
+        $found = Get-CimInstance Win32_Process -Filter "Name='LockBlock.exe'" | Where-Object { $_.ExecutablePath -eq $exe -and $_.ProcessId -ne $Old -and $_.CommandLine -match $Words } | Select-Object -First 1
+        if ($found) { break }
+        Start-Sleep -Milliseconds 500
+    }
+    Check $found "it is started with $Words"
+    $process = Get-Process -Id $found.ProcessId
+    $null = $process.Handle
+    $process
+}
 function Read-Worker { $line = $worker.StandardOutput.ReadLineAsync(); if (-not $line.Wait(60000)) { throw 'The updater did not answer' }; $line.Result }
 
 [void](New-Item "$demoData\updates" -ItemType Directory -Force)
@@ -114,6 +145,34 @@ try {
     Leave $window 'it leaves when the installer asks'
     Check ((Requests) -notmatch 'LockBlock\.exe') 'and the screen may go dark again'
 
+    # The first copy hangs: the second one does not keep silent.
+    $window = Start-Process $exe -PassThru
+    $null = $window.Handle
+    foreach ($i in 1..40) { if ((Requests) -match 'LockBlock\.exe') { break }; Start-Sleep -Milliseconds 500 }
+    [void][Hang]::NtSuspendProcess($window.Handle)
+    $helper = Start-Process $exe -PassThru
+    $null = $helper.Handle
+    Wait-Window $helper 'the second copy tells that the first one does not answer'
+    Check ((Requests) -match 'LockBlock\.exe') 'and the first one still keeps the screen on'
+    Leave $helper 'the window of help leaves'
+    [void][Hang]::NtResumeProcess($window.Handle)
+    Leave $window 'and the first one works again'
+    $journal = Get-Content "$env:LOCALAPPDATA\LockBlock\events.jsonl" -Raw -Encoding UTF8
+    Check ($journal -match 'NotResponding') 'the journal knows about it'
+
+    # A thing of another kind has the name the program needs: it cannot start.
+    $taken = New-Object Threading.EventWaitHandle $false, 'AutoReset', 'Local\LockBlock.SingleInstance'
+    $broken = Start-Process $exe -PassThru
+    $helper = Wait-Program '--rescue' $broken.Id
+    Wait-Window $helper 'after a failure there is a window of help'
+    Check ($broken.WaitForExit(60000)) 'the failed copy is gone'
+    Check ((Requests) -notmatch 'LockBlock\.exe') 'after a failure nobody keeps the screen on'
+    $taken.Dispose()
+    Leave $helper 'the window of help leaves'
+    $journal = Get-Content "$env:LOCALAPPDATA\LockBlock\events.jsonl" -Raw -Encoding UTF8
+    Check ($journal -match '"operation":"crash".*WaitHandleCannotBeOpenedException') 'the failure is in the journal'
+    $helper = $null
+
     '{"ShowHint":false,"Pair":"berry"}' | Set-Content "$demoData\settings.json" -Encoding ASCII
     'old' | Set-Content "$app\app\old-module.dll"
     $window = Start-Physalis
@@ -126,39 +185,37 @@ try {
     [IO.File]::WriteAllLines($snapshot, [string[]]@($seen))
     Check ((Guard '-Stop') -eq 0 -and $window.WaitForExit(1000) -and $window.ExitCode -eq 0) 'after consent the program leaves by itself'
 
-    # The way of the button in the updates window, without downloading.
     $window = Start-Physalis
     $file = "$work\update.exe"
-    Copy-Item -LiteralPath $next -Destination $file
     $digest = [Security.Cryptography.SHA256]::Create()
     $id = [BitConverter]::ToString($digest.ComputeHash([Text.Encoding]::UTF8.GetBytes($app.ToUpperInvariant()))).Replace('-', '')
     $receipt = "$demoData\updates\result-$id.txt"
-    $start = New-Object Diagnostics.ProcessStartInfo "$env:SystemRoot\System32\WindowsPowerShell\v1.0\powershell.exe"
-    $start.Arguments = "-NoLogo -NoProfile -NonInteractive -ExecutionPolicy Bypass -File `"$app\installer\update.ps1`""
-    $start.UseShellExecute = $false
-    $start.CreateNoWindow = $start.RedirectStandardInput = $start.RedirectStandardOutput = $true
-    $values = @{ FILE = $file; HASH = (Get-FileHash -LiteralPath $file -Algorithm SHA256).Hash; ROOT = $app; PARENT = "$($window.Id)"; PARENT_EXE = $exe
-        RECEIPT = $receipt; TAG = "v$(Get-Version $next)"; DEMO = '1' }
-    foreach ($name in $values.Keys) { $start.EnvironmentVariables["APP_UPDATE_$name"] = $values[$name] }
-    $worker = [Diagnostics.Process]::Start($start)
-    Check ((Read-Worker) -eq 'READY') 'the updater has checked the installer'
-    $worker.StandardInput.WriteLine('GO')
-    Check ((Read-Worker) -eq 'GO') 'the updater remembers what it is doing'
-    $worker.StandardInput.WriteLine('EXIT')
-    $worker.StandardInput.Close()
+
+    # Something that is no installer and fails: the old program opens again and says so.
+    Copy-Item "$env:SystemRoot\System32\where.exe" $file
+    Start-Worker $file $window
+    $oldId = $window.Id
+    Leave $window 'the program leaves'
+    $window = Wait-Program '--demo' $oldId
+    Wait-Window $window 'after a failed update the program opens again'
+    Check ((Get-Item $exe).VersionInfo.ProductVersion.StartsWith((Get-Version $setup))) 'it is the same build'
+    Check ((Get-Content "$demoData\events.jsonl" -Raw) -match '"failed","operation":"update_install".*"type":"Install"') 'the journal knows why'
+    Check ($worker.WaitForExit(30000)) 'the updater is gone'
+
+    Copy-Item -LiteralPath $next -Destination $file -Force
+    Start-Worker $file $window
     Start-Sleep 1
     Check (-not $worker.HasExited -and (Test-Path "$app\app\old-module.dll")) 'it waits for the program to leave'
     $oldId = $window.Id
     Leave $window 'the program leaves'
-    Check ($worker.WaitForExit(180000)) 'the update finishes'
-    foreach ($i in 1..80) {
-        $new = Get-CimInstance Win32_Process -Filter "Name='LockBlock.exe'" | Where-Object { $_.ExecutablePath -eq $exe -and $_.ProcessId -ne $oldId } | Select-Object -First 1
-        if ($new) { break }
-        Start-Sleep -Milliseconds 500
+    foreach ($i in 1..1800) { # The installer of the update is not seen.
+        if ($worker.HasExited) { break }
+        if (Get-Process | Where-Object { $_.ProcessName -like 'update*' -and $_.MainWindowHandle -ne [IntPtr]::Zero }) { throw 'FAILED: the installer has a window' }
+        Start-Sleep -Milliseconds 100
     }
-    Check ($new -and $new.CommandLine -match '--updated --demo') 'the new program is started'
-    $window = Get-Process -Id $new.ProcessId
-    $null = $window.Handle
+    Check $worker.HasExited 'the update finishes and its installer is not seen'
+    Check ((Get-Content "$work\progress.txt" -Raw) -eq '100') 'the installer has told how much is done'
+    $window = Wait-Program '--updated --demo' $oldId
     Wait-Window $window 'and it is on the screen'
     Check ((Get-Item $exe).VersionInfo.ProductVersion.StartsWith((Get-Version $next))) 'it is the next build'
     Check (-not (Test-Path -LiteralPath $receipt)) 'it has read how the update ended'
@@ -178,11 +235,12 @@ try {
 }
 catch {
     Get-Content "$work\setup.log" -Tail 40 -ErrorAction SilentlyContinue | Out-Host
+    Get-Content "$env:LOCALAPPDATA\LockBlock\events.jsonl" -Tail 10 -ErrorAction SilentlyContinue | Out-Host
     Get-Content "$demoData\events.jsonl" -Tail 10 -ErrorAction SilentlyContinue | Out-Host
     throw
 }
 finally {
     if ($worker -and -not $worker.HasExited) { try { $worker.StandardInput.Close() } catch { } }
-    if ($window -and -not $window.HasExited) { $window.Kill() }
+    foreach ($process in $window, $helper) { if ($process -and -not $process.HasExited) { $process.Kill() } }
     $env:LOCALAPPDATA = $oldData
 }

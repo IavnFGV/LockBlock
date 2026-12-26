@@ -7,6 +7,8 @@ using System.Windows.Automation;
 using System.Windows.Controls;
 using System.Windows.Controls.Primitives;
 using System.Windows.Media;
+using BusyGarden.Motion;
+using BusyGarden.Motion.Data;
 using BusyGarden.Support;
 using BusyGarden.Wpf;
 using Xunit;
@@ -108,6 +110,38 @@ public sealed class Tests
         Assert.Equal(russian.Order(), used.Distinct().Order());
     }
 
+    /// <summary>The second copy believes an old build, waits for a new one and does not wait for ever.</summary>
+    [Fact]
+    public void SecondCopyWaitsForTheAnswerOfTheFirst()
+    {
+        var name = @"Local\LockBlock.Test." + Guid.NewGuid().ToString("N");
+        using var show = new EventWaitHandle(false, EventResetMode.AutoReset);
+        Assert.True(Program.Answers(show, name, TimeSpan.Zero));
+        Assert.True(show.WaitOne(0));
+
+        using var answer = new EventWaitHandle(true, EventResetMode.ManualReset, name); // The answer to somebody before.
+        Assert.False(Program.Answers(show, name, TimeSpan.FromMilliseconds(100)));
+        Assert.True(show.WaitOne(0));
+
+        var shown = ThreadPool.RegisterWaitForSingleObject(show, (_, _) => answer.Set(), null, Timeout.Infinite, false);
+        Assert.True(Program.Answers(show, name, TimeSpan.FromSeconds(10)));
+        shown.Unregister(null);
+    }
+
+    /// <summary>The movie of an installation begins with almost nothing, only grows, and its waiting starts where it ends.</summary>
+    [Fact]
+    public void LanternIsMadeWhileAnUpdateIsInstalled()
+    {
+        var lantern = Lantern.Of(Flower.Get("physalis"))!;
+        double Long(double share) => Unfolding.Lines(lantern.Draw(Unfolding.Pose(share), 144).Lines, share).Sum(line => line.Points.Length);
+        Assert.Equal(0, Long(0));
+        var steps = Enumerable.Range(0, 101).Select(i => Long(i / 100.0)).ToArray();
+        Assert.Equal(steps.Order(), steps);
+        Assert.Equal(lantern.Draw(LanternPose.Lit, 144).Lines.Sum(line => line.Points.Length), steps[^1]);
+        Assert.Equal(LanternPose.Lit, Unfolding.Pose(1));
+        foreach (var moment in new[] { 0, .5, 1 }) Assert.Equal(0, Unfolding.Wait(moment).Strength);
+    }
+
     private static string Home([CallerFilePath] string file = "") => Path.GetDirectoryName(file)!;
 
     [Theory]
@@ -149,12 +183,12 @@ public sealed class Tests
         services.Log(ProtectionState.Off);
         services.Log(ProtectionState.Failed);
         try { throw new IOException(@"C:\Users\somebody\secret.txt"); }
-        catch (IOException error) { services.Log("crash", error); }
+        catch (IOException error) { services.Log(error); }
         var journal = File.ReadAllText(AppFolder.Of("events.jsonl"));
         Assert.Contains("protection_on", journal);
         Assert.Contains("protection_off", journal);
         Assert.Contains("Refused", journal);
-        Assert.Contains("System.IO.IOException", journal);
+        Assert.Contains("IOException", journal);
         Assert.DoesNotContain("secret", journal);
     }
 
@@ -182,7 +216,7 @@ public sealed class Tests
         AppFolder.Path = path;
         Assert.True(problem == null, problem?.ToString());
         Assert.Equal(0, code);
-        Assert.Equal(1 + 4 * (12 + 5 + 5), Directory.GetFiles(folder, "*.png").Length);
+        Assert.Equal(1 + 2 + 4 * (12 + 2 + 5 + 5), Directory.GetFiles(folder, "*.png").Length);
     }
 
     private static async Task Live(App app, MainWindow window)
