@@ -21,6 +21,9 @@ public sealed class AppSettings
     /// <summary>Look for a new version once a day.</summary>
     public bool CheckUpdates { get; set; } = true;
 
+    /// <summary>Where these come from, for the journal: first, kept, broken, newer, unreadable or reset.</summary>
+    internal string Source { get; set; } = "first";
+
     /// <summary>False before the very first start of a version with settings.</summary>
     internal static bool Exist => File.Exists(AppFolder.Of("settings.json"));
 
@@ -31,11 +34,22 @@ public sealed class AppSettings
         try
         {
             if (!Exist) return new();
-            try { return JsonSerializer.Deserialize<AppSettings>(File.ReadAllText(file)) is { Schema: >= 1 and <= Known } settings ? settings : throw new JsonException(); }
-            catch (JsonException) { File.Move(file, AppFolder.Of("settings.broken.json"), overwrite: true); }
+            var source = "broken";
+            try
+            {
+                var settings = JsonSerializer.Deserialize<AppSettings>(File.ReadAllText(file));
+                if (settings is { Schema: >= 1 and <= Known })
+                {
+                    settings.Source = "kept";
+                    return settings;
+                }
+                if (settings is { Schema: > Known }) source = "newer";
+            }
+            catch (JsonException) { }
+            File.Move(file, AppFolder.Of("settings.broken.json"), overwrite: true);
+            return new() { Source = source };
         }
-        catch (Exception error) when (error is IOException or UnauthorizedAccessException) { }
-        return new();
+        catch (Exception error) when (error is IOException or UnauthorizedAccessException) { return new() { Source = "unreadable" }; }
     }
 
     /// <returns>False when the disk did not take it: the choice lasts until the program ends.</returns>

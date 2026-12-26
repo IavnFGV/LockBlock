@@ -16,9 +16,9 @@ internal static class Pictures
     /// <param name="then">The tests go on with the same windows: a process can have only one Application.</param>
     internal static int Make(string folder, Func<App, MainWindow, Task>? then = null)
     {
-        AppFolder.Path = Path.Combine(Path.GetTempPath(), "busy-physalis-pictures");
+        AppFolder.Usual = AppFolder.Path = Path.Combine(Path.GetTempPath(), "busy-physalis-pictures");
         Directory.CreateDirectory(folder);
-        var app = new App(demo: true, updated: false, old: null) { Still = true };
+        var app = new App(new Diary(Services.About(), "demo"), demo: true) { Still = true };
         var code = 0;
         app.Dispatcher.InvokeAsync(async () =>
         {
@@ -89,7 +89,7 @@ internal static class Pictures
 
         async Task Helped(bool hung)
         {
-            var rescue = Rescue.Make(app.Services, hung);
+            var rescue = Rescue.Make(app.Services, hung, () => { });
             (rescue.WindowStartupLocation, rescue.Left, rescue.Top) = (WindowStartupLocation.Manual, Outside, 0);
             (rescue.ShowActivated, rescue.ShowInTaskbar, rescue.AppearOnShow) = (false, false, false);
             rescue.Show();

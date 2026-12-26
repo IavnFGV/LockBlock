@@ -142,8 +142,11 @@ try {
     $journal = Get-Content "$env:LOCALAPPDATA\LockBlock\events.jsonl" -Raw -Encoding UTF8
     $journal | Out-Host
     Check ($journal -match 'protection_on' -and $journal -notmatch 'crash') 'the journal knows about it'
+    foreach ($line in 'start', 'state', 'place', 'ready') { Check ($journal -match "`"operation`":`"$line`"") "the journal has $line" }
+    Check ($journal -notmatch [regex]::Escape($env:USERNAME) -and $journal -notmatch [regex]::Escape($env:COMPUTERNAME) -and $journal -notmatch '[A-Z]:\\') 'and no names or paths'
     Leave $window 'it leaves when the installer asks'
     Check ((Requests) -notmatch 'LockBlock\.exe') 'and the screen may go dark again'
+    Check ((Get-Content "$env:LOCALAPPDATA\LockBlock\events.jsonl" -Raw) -match '"why":"installer"') 'the journal has the exit'
 
     # The first copy hangs: the second one does not keep silent.
     $window = Start-Process $exe -PassThru
@@ -224,7 +227,22 @@ try {
     Check ($links.Count -eq 1) 'there is one shortcut'
     Check ((Get-Content "$demoData\settings.json" -Raw) -match '"Pair":\s*"berry"') 'settings are kept'
     Check ((Get-ItemProperty $runKey).LockBlock -eq "`"$exe`"") 'the choice about Windows start is kept'
+
+    # This build has a number, so it looks for updates by itself. The stand works beside another copy and does not touch the screen.
+    $stand = "$work\stand"
+    [void](New-Item $stand -ItemType Directory)
+    '{"power_agrees":false,"power_ms":300,"updates":"new","updates_ms":300}' | Set-Content "$stand\stand.json" -Encoding ASCII
+    $helper = Start-Process $exe "--stand `"$stand`"" -PassThru
+    $null = $helper.Handle
+    foreach ($i in 1..80) { if ((Get-Content "$stand\events.jsonl" -Raw -ErrorAction SilentlyContinue) -match 'update_answer') { break }; Start-Sleep -Milliseconds 500 }
+    $journal = Get-Content "$stand\events.jsonl" -Raw -Encoding UTF8
+    $journal | Out-Host
+    Check ($journal -match 'Refused' -and $journal -match '"state":"Available"') 'the stand plays Windows and GitHub'
+    Check (-not $window.HasExited) 'and does not disturb the other copy'
     Leave $window 'it leaves'
+    Check ((Requests) -notmatch 'LockBlock\.exe') 'and asks Windows for nothing'
+    Leave $helper 'the stand leaves'
+    $helper = $null
 
     Check ((Run "$app\unins000.exe" @('/VERYSILENT', '/SUPPRESSMSGBOXES', '/NORESTART')) -eq 0) 'uninstalls'
     foreach ($i in 1..40) { if (-not (Test-Path $app)) { break }; Start-Sleep -Milliseconds 500 }

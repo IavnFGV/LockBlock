@@ -42,7 +42,7 @@ The settings are in `%LOCALAPPDATA%\LockBlock`. They stay when the program is up
 - **Update:** the program shows the installed version, the new one and what has changed, with a button to update. While the new version is being installed, a new lantern is put together rib by rib beside the percentage, and then the program opens by itself. If the installation fails, the old version opens and offers to send a report. The program asks GitHub for the list of versions after the start, once a day and when you open this page. Its own checks can be turned off there. It downloads only when you press the button.
 - **Write to the developer:** a message is sent only when you press the button, and you see everything in it first. If it cannot be sent, an archive is saved to the disk.
 - **If something breaks:** the program has closed because of an error, or runs and does not answer – a window opens where you can update and write to the developer. After a failure protection is off until you start Busy Physalis again.
-- **The journal** holds only the times when protection went on and off, and errors. The program does not know what is on your screen.
+- **The journal** holds the start and the exit, the chosen settings, when protection went on and off, locks and sleep, the answers of GitHub and their time, the version of Windows, the sizes of the screens and errors. There are no names, no paths and nothing of what is on your screen. It stays on your computer and leaves it only together with your message.
 - **On the network** the program turns only to GitHub and to the author's feedback server.
 
 ## Why Physalis
