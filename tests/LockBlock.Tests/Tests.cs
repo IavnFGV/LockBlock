@@ -241,6 +241,23 @@ public sealed class Tests
         Assert.Equal([true, false, true], Parts<CheckBox>(window).Where(check => check.IsVisible).Select(check => check.IsChecked == true));
 
         await Keyboard.Walk(app, window);
+        await Flash.Watch(app, window);
+
+        // The window of the program waits while the movie of the installation is drawn.
+        var (movie, clock) = (Unfolding.Movie(), System.Diagnostics.Stopwatch.StartNew());
+        for (var i = 0; i < 100; i++)
+        {
+            var frame = new DrawingVisual();
+            using (var canvas = frame.RenderOpen())
+            {
+                movie.Draw(canvas, new Rect(0, 0, 144, 144), i / 99.0);
+                movie.Ready!(canvas, new Rect(0, 0, 144, 144), i / 100.0);
+            }
+            new System.Windows.Media.Imaging.RenderTargetBitmap(144, 144, 96, 96, PixelFormats.Pbgra32).Render(frame);
+        }
+        Console.WriteLine($"The movie is drawn in {clock.ElapsedMilliseconds} ms");
+        Assert.InRange(clock.Elapsed.TotalSeconds, 0, 10);
+
         app.Protection.Set(true);
         window.Section = 0;
 
