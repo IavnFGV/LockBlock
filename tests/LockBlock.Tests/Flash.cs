@@ -18,10 +18,10 @@ internal static class Flash
     {
         app.Theme.Choose(ThemeChoice.Dark);
         // Something calm behind, so that every bright point is ours.
-        var back = new Window { WindowStyle = WindowStyle.None, ResizeMode = ResizeMode.NoResize, Background = Brushes.SteelBlue, Left = 0, Top = 0, Width = Wide, Height = High, ShowActivated = false };
+        var back = new Window { WindowStyle = WindowStyle.None, ResizeMode = ResizeMode.NoResize, Background = Brushes.SteelBlue, Left = 0, Top = 0, Width = Wide, Height = High, ShowActivated = false, Topmost = true };
         back.Show();
         await Pictures.Settle();
-        Assert.True(White() < .02, "The screen is not seen");
+        Assert.True(White() < .02, $"Something else is on the screen, {White():P1} of it is white");
 
         var rescue = Rescue.Make(app.Services, hung: false, () => { });
         Put(rescue);
@@ -36,12 +36,12 @@ internal static class Flash
         Animations.User = true;
         await Film("the main window from the clock", () => window.OpenFrom(new Rect(900, 680, 24, 24)));
         Animations.User = false;
-        window.Left = -20000;
+        (window.Left, window.Topmost) = (-20000, false);
         back.Close();
         app.Theme.Choose(ThemeChoice.System);
         await Pictures.Settle();
 
-        static void Put(Window one) => (one.WindowStartupLocation, one.Left, one.Top) = (WindowStartupLocation.Manual, 60, 40);
+        static void Put(Window one) => (one.WindowStartupLocation, one.Left, one.Top, one.Topmost) = (WindowStartupLocation.Manual, 60, 40, true);
     }
 
     private static async Task Film(string what, Action open)
