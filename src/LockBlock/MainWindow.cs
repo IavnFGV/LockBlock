@@ -17,6 +17,7 @@ internal sealed class MainWindow : BusyGardenWindow
     private readonly ListBox sections = new();
     private readonly Grid pages = new() { Margin = new Thickness(22, 18, 14, 18) };
     private readonly UpdatePage updates = new();
+    private readonly FeedbackPage feedback = new();
     private readonly ListBoxItem update;
     private readonly Ellipse dot = new() { Width = 8, Height = 8, Margin = new Thickness(8, 0, 0, 0) };
     private readonly TextBlock state = Block("PageText"), about = Block("NoteText");
@@ -45,6 +46,7 @@ internal sealed class MainWindow : BusyGardenWindow
             Download = services.Download, Install = services.Install,
             Daily = () => app.Settings.CheckUpdates, DailyChosen = on => { app.Settings.CheckUpdates = on; app.Settings.Save(); },
             Close = () => { app.End(); return Task.CompletedTask; },
+            Installing = Unfolding.Movie(), Report = Write,
         };
         void Connect() => updates.Connect(source);
         Connect();
@@ -58,7 +60,6 @@ internal sealed class MainWindow : BusyGardenWindow
             services.Checked -= Mark;
             Speech.Changed -= Redraw;
         };
-        var feedback = new FeedbackPage();
         Draw(() => feedback.Connect(services.Feedback, Speech.Text("feedback.journal")));
 
         Add("power", () => Speech.Text("sections.protection"), Scroll(Protection()));
@@ -93,6 +94,19 @@ internal sealed class MainWindow : BusyGardenWindow
 
     /// <summary>The program ends: a download stops and goes on next time.</summary>
     internal void Stop() => updates.Stop();
+
+    /// <summary>The program has opened again after an installation that did not work.</summary>
+    internal void UpdateFailed(string problem)
+    {
+        Section = pages.Children.IndexOf(updates);
+        updates.Failed(problem);
+    }
+
+    private void Write(string words)
+    {
+        Section = pages.Children.IndexOf(feedback);
+        feedback.Problem(words);
+    }
 
     /// <summary>Protection has changed here, in the menu or by a refusal of Windows.</summary>
     internal void ShowState()

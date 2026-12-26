@@ -13,7 +13,6 @@
   "hint.first-more": "Фонарик горит – экран не погаснет. Щёлкните по нему, чтобы открыть меню.",
   "hint.renamed": "LockBlock теперь Физалис",
   "hint.renamed-more": "Всё работает как раньше, запуск вместе с Windows сохранён.",
-  "hint.update-failed": "Обновить не удалось",
   "hint.updated": "Физалис обновлён",
   "hint.updated-more": "Версия {0}, сборка {1}.",
   "menu.exit": "Выйти",

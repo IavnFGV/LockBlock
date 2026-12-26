@@ -63,6 +63,11 @@ internal static class Pictures
         app.Protection.Set(true);
         app.Services.Checker.UseDemoRelease();
         app.Services.Find();
+        await Everywhere(async () =>
+        {
+            foreach (var hung in new[] { false, true }) await Helped(hung);
+        });
+        Install(folder, app.Theme);
         (window.Width, window.Height) = (window.MinWidth, window.MinHeight);
         await Everywhere(() => Sections("narrow")); // Also with a new version.
         (window.Width, window.Height) = (1400, 900);
@@ -80,6 +85,16 @@ internal static class Pictures
                     Speech.Choose(language); // The last: the choices are drawn again after it.
                     await shoot();
                 }
+        }
+
+        async Task Helped(bool hung)
+        {
+            var rescue = Rescue.Make(app.Services, hung);
+            (rescue.WindowStartupLocation, rescue.Left, rescue.Top) = (WindowStartupLocation.Manual, Outside, 0);
+            (rescue.ShowActivated, rescue.ShowInTaskbar, rescue.AppearOnShow) = (false, false, false);
+            rescue.Show();
+            await Shoot(rescue, hung ? "hung" : "crash");
+            rescue.Close();
         }
 
         async Task Sections(string what)
@@ -107,6 +122,27 @@ internal static class Pictures
         {
             await Settle();
             Save((Visual)VisualTreeHelper.GetChild(shown, 0), new Size(shown.ActualWidth, shown.ActualHeight), Path.Combine(folder, $"{what}-{Name()}.png"));
+        }
+    }
+
+    /// <summary>The movie of an installation: 0, 25, 50, 75 and 100 %, then two moments of waiting.</summary>
+    private static void Install(string folder, Theme theme)
+    {
+        const int side = 144, gap = 12;
+        foreach (var choice in new[] { ThemeChoice.Light, ThemeChoice.Dark })
+        {
+            theme.Choose(choice);
+            var movie = Unfolding.Movie();
+            Action<DrawingContext, Rect>[] frames = [.. new[] { 0, .25, .5, .75, 1 }.Select(share => new Action<DrawingContext, Rect>((canvas, box) => movie.Draw(canvas, box, share))),
+                .. new[] { .3, .75 }.Select(moment => new Action<DrawingContext, Rect>((canvas, box) => movie.Ready!(canvas, box, moment)))];
+            var visual = new DrawingVisual();
+            var size = new Size(gap + frames.Length * (side + gap), side + 2 * gap);
+            using (var canvas = visual.RenderOpen())
+            {
+                canvas.DrawRectangle((Brush)Application.Current.Resources["Raised"], null, new Rect(size));
+                for (var i = 0; i < frames.Length; i++) frames[i](canvas, new Rect(gap + i * (side + gap), gap, side, side));
+            }
+            Save(visual, size, Path.Combine(folder, $"install-{(theme.Dark ? "dark" : "light")}.png"));
         }
     }
 

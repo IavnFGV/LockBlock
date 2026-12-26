@@ -41,8 +41,9 @@ internal sealed class App(bool demo, bool updated, OldCopy? old) : Application
         Animations.User = Settings.Animation;
         DispatcherUnhandledException += (_, error) =>
         {
-            Services.Log("crash", error.Exception);
-            error.Handled = tray != null; // Once it lives near the clock, one failed action does not end it.
+            if (tray == null) return; // It ends here, Crash.Watch writes it down and opens the window of Rescue.
+            Services.Log(error.Exception);
+            error.Handled = true; // Once it lives near the clock, one failed action does not end it.
         };
         // The old copy started with Windows, now this one does it.
         var instead = !demo && first && StartupRegistration.OtherCopy();
@@ -62,13 +63,17 @@ internal sealed class App(bool demo, bool updated, OldCopy? old) : Application
         Tell();
         Speech.Changed += Tell;
 
+        string? failure = null;
         if (Services.Install.TakeResult(updated) is var (version, problem))
-            Say(problem == null ? Speech.Text("hint.updated") : Speech.Text("hint.update-failed"),
-                problem ?? Speech.Text("hint.updated-more", version.Product, version.Build), longer: true);
+        {
+            if (problem == null) Say(Speech.Text("hint.updated"), Speech.Text("hint.updated-more", version.Product, version.Build), longer: true);
+            failure = problem;
+        }
         else if (Protection.State == ProtectionState.Failed) Say(Phrases.State(Protection.State), Phrases.Hint(Protection.State));
         else if (instead || first && OldRuns) Say(Speech.Text("hint.renamed"), Speech.Text("hint.renamed-more"), longer: true);
         else if (first) Say(Speech.Text("hint.first"), Speech.Text("hint.first-more"), longer: true);
-        if (demo) ShowWindow();
+        if (failure != null) (window = Make()).UpdateFailed(failure); // The report is one press away, the log of the installer is in it.
+        if (demo || failure != null) ShowWindow();
         Services.Start();
     }
 
