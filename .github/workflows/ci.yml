@@ -41,7 +41,7 @@ jobs:
             ~/.nuget/packages
           key: tools-${{ hashFiles('installer/fetch-inno.ps1', '**/*.csproj') }}
       - name: Tests
-        run: dotnet test tests/LockBlock.Tests -c Release -nologo
+        run: dotnet test tests/LockBlock.Tests -c Release -nologo --logger "console;verbosity=normal"
       - name: Package
         shell: pwsh
         env:
