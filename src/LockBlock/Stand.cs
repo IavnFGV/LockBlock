@@ -20,6 +20,10 @@ internal sealed class Stand
     public string Updates { get; set; } = "none";
     public int UpdatesMs { get; set; }
 
+    /// <summary>For measuring: the window is open outside the screen and takes no keyboard, protection is turned on and off every so many seconds.</summary>
+    public bool Window { get; set; }
+    public int ToggleS { get; set; }
+
     internal static Stand Read(string folder)
     {
         var file = Path.Combine(folder, "stand.json");

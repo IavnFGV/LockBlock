@@ -1,5 +1,6 @@
 using System.Diagnostics;
 using System.Windows;
+using System.Windows.Threading;
 using BusyGarden.Motion;
 using BusyGarden.Support;
 using BusyGarden.Wpf;
@@ -83,9 +84,19 @@ internal sealed class App(Diary diary, bool demo = false, bool updated = false, 
         else if (first) Say(Speech.Text("hint.first"), Speech.Text("hint.first-more"), longer: true);
         if (failure != null) (window = Make()).UpdateFailed(failure); // The report is one press away, the log of the installer is in it.
         if (demo || failure != null) ShowWindow();
+        if (stand != null) Play(stand);
         deaf = Place.Follow(diary);
         diary.Ready();
         Services.Start();
+    }
+
+    private void Play(Stand stand)
+    {
+        if (stand.Window) Aside(-20000);
+        if (stand.ToggleS <= 0) return;
+        var hand = new DispatcherTimer { Interval = TimeSpan.FromSeconds(stand.ToggleS) };
+        hand.Tick += (_, _) => Protection.Toggle();
+        hand.Start();
     }
 
     private void Prepare(Func<bool> enable, Action disable)
