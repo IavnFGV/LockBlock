@@ -17,6 +17,10 @@ internal sealed class PowerRequestManager : IDisposable
 
     internal bool IsEnabled => _requestHandle != IntPtr.Zero || _usingFallback;
 
+    /// <summary>For the journal: how Windows was asked last time and its code of the last refusal.</summary>
+    internal string Way { get; private set; } = "power_request";
+    internal int Code { get; private set; }
+
     internal bool Enable()
     {
         ObjectDisposedException.ThrowIf(_disposed, this);
@@ -25,6 +29,7 @@ internal sealed class PowerRequestManager : IDisposable
             return true;
         }
 
+        (Way, Code) = ("power_request", 0);
         try
         {
             if (TryEnablePowerRequest())
@@ -79,7 +84,8 @@ internal sealed class PowerRequestManager : IDisposable
         if (_requestHandle == IntPtr.Zero || _requestHandle == InvalidHandleValue)
         {
             _requestHandle = IntPtr.Zero;
-            Debug.WriteLine($"PowerCreateRequest failed: {Marshal.GetLastWin32Error()}");
+            Code = Marshal.GetLastWin32Error();
+            Debug.WriteLine($"PowerCreateRequest failed: {Code}");
             return false;
         }
 
@@ -95,13 +101,15 @@ internal sealed class PowerRequestManager : IDisposable
             return true;
         }
 
-        Debug.WriteLine($"PowerSetRequest failed: {Marshal.GetLastWin32Error()}");
+        Code = Marshal.GetLastWin32Error();
+        Debug.WriteLine($"PowerSetRequest failed: {Code}");
         ReleasePowerRequest();
         return false;
     }
 
     private bool TryEnableFallback()
     {
+        Way = "thread_state";
         try
         {
             var result = NativePowerRequest.SetThreadExecutionState(
@@ -112,7 +120,8 @@ internal sealed class PowerRequestManager : IDisposable
             _usingFallback = result != 0;
             if (!_usingFallback)
             {
-                Debug.WriteLine($"SetThreadExecutionState failed: {Marshal.GetLastWin32Error()}");
+                Code = Marshal.GetLastWin32Error();
+                Debug.WriteLine($"SetThreadExecutionState failed: {Code}");
             }
         }
         catch (Exception ex) when (ex is DllNotFoundException or EntryPointNotFoundException)

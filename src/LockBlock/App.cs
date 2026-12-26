@@ -1,3 +1,4 @@
+using System.Diagnostics;
 using System.Windows;
 using BusyGarden.Motion;
 using BusyGarden.Support;
@@ -6,7 +7,8 @@ using BusyGarden.Wpf;
 namespace LockBlock;
 
 /// <summary>The lantern near the clock, its menu and window, and the protection they show.</summary>
-internal sealed class App(bool demo, bool updated, OldCopy? old) : Application
+/// <param name="stand">Plays Windows and GitHub to repeat a failure.</param>
+internal sealed class App(Diary diary, bool demo = false, bool updated = false, OldCopy? old = null, Stand? stand = null) : Application
 {
     private readonly PowerRequestManager power = new();
     private LanternState lantern = null!;
@@ -15,6 +17,8 @@ internal sealed class App(bool demo, bool updated, OldCopy? old) : Application
     private TrayHint? hint;
     private MainWindow? window;
     private bool closing, pretended;
+    private long took; // How long Windows thought about the last request, in milliseconds.
+    private Action deaf = () => { };
 
     internal AppSettings Settings { get; private set; } = new();
     internal Protection Protection { get; private set; } = null!;
@@ -24,6 +28,7 @@ internal sealed class App(bool demo, bool updated, OldCopy? old) : Application
     /// <summary>The lanterns of the window, of the menu, of the hint and near the clock show the same.</summary>
     internal ILanternStage Lantern => lantern;
     internal bool Demo => demo;
+    private bool Apart => demo || stand != null || Still;
     internal bool OldRuns => old?.Runs == true;
 
     /// <summary>Only pictures are needed: no icon near the clock, and Windows is not asked for anything.</summary>
@@ -37,22 +42,26 @@ internal sealed class App(bool demo, bool updated, OldCopy? old) : Application
         var first = !AppSettings.Exist;
         Settings = AppSettings.Load();
         if (!AppSettings.Exist) Settings.Save(); // Also when a broken file was put aside.
-        Prepare(demo, power.Enable, power.Disable);
+        if (stand == null) Prepare(power.Enable, power.Disable);
+        else Prepare(stand.Power, () => { });
+        SessionEnding += (_, _) => diary.Exit("windows");
         Animations.User = Settings.Animation;
         DispatcherUnhandledException += (_, error) =>
         {
             if (tray == null) return; // It ends here, Crash.Watch writes it down and opens the window of Rescue.
-            Services.Log(error.Exception);
+            diary.Failed(error.Exception);
             error.Handled = true; // Once it lives near the clock, one failed action does not end it.
         };
         // The old copy started with Windows, now this one does it.
-        var instead = !demo && first && StartupRegistration.OtherCopy();
-        if (instead && Services.Install.CanInstall) StartupRegistration.SetEnabled(true);
+        var instead = !Apart && first && StartupRegistration.OtherCopy();
+        if (instead && Services.Install.CanInstall) WithWindows = true;
 
         // The first state is there at once, without a move and without a hint.
         if (Settings.ProtectAtStart) Protection.Set(true);
         lantern = new LanternState(Protection.State == ProtectionState.On, RayMotion.Current);
-        Services.Log(Protection.State);
+        diary.Changed("place", Place.Now(Theme, Services.Install.CanInstall));
+        Chosen();
+        Told();
         Protection.Changed += Follow;
 
         tray = new TrayIcon((_, _) => { }, Phrases.Tip(Protection.State));
@@ -74,23 +83,25 @@ internal sealed class App(bool demo, bool updated, OldCopy? old) : Application
         else if (first) Say(Speech.Text("hint.first"), Speech.Text("hint.first-more"), longer: true);
         if (failure != null) (window = Make()).UpdateFailed(failure); // The report is one press away, the log of the installer is in it.
         if (demo || failure != null) ShowWindow();
+        deaf = Place.Follow(diary);
+        diary.Ready();
         Services.Start();
     }
 
-    private void Prepare(bool demo, Func<bool> enable, Action disable)
+    private void Prepare(Func<bool> enable, Action disable)
     {
         Speech.Load(typeof(App).Assembly);
         Speech.Choose(AppSettings.Choice<LanguageChoice>(Settings.Language));
         var pair = BusyGarden.Motion.Data.Colors.Current.Pairs.Any(pair => pair.Id == Settings.Pair) ? Settings.Pair : null;
         Theme = Theme.Attach(this, "physalis", pair, AppSettings.Choice<ThemeChoice>(Settings.Theme));
-        Services = new Services(demo, () => Settings.CheckUpdates);
-        Protection = new Protection(enable, disable);
+        Services = new Services(diary, Apart, () => Settings.CheckUpdates, stand);
+        Protection = new Protection(() => Timed(enable), () => Timed(() => { disable(); return true; }));
     }
 
     /// <summary>For pictures: the look and the services, and Windows agrees or not as it is told.</summary>
     internal void Pretend(Func<bool> enable)
     {
-        Prepare(true, enable, () => { });
+        Prepare(enable, () => { });
         Protection.Set(true);
         lantern = new LanternState(true, RayMotion.Current);
         Protection.Changed += Follow;
@@ -99,14 +110,38 @@ internal sealed class App(bool demo, bool updated, OldCopy? old) : Application
         Speech.Changed += Tell;
     }
 
+    private bool Timed(Func<bool> ask)
+    {
+        var clock = Stopwatch.StartNew();
+        var agreed = ask();
+        took = clock.ElapsedMilliseconds;
+        return agreed;
+    }
+
+    private void Told() => diary.Protection(Protection.State, stand == null ? power.Way : "stand", stand == null ? power.Code : 0, took);
+
+    /// <summary>Saves the settings after a choice and writes down what is chosen now.</summary>
+    internal void Keep()
+    {
+        if (!Settings.Save()) diary.Asked("settings_save", "Refused", 0);
+        Chosen();
+    }
+
+    /// <summary>What is chosen, every field by its name: another one in the file must not get into a report by itself.</summary>
+    private void Chosen() => diary.Changed("state",
+        ("protect_at_start", Settings.ProtectAtStart), ("with_windows", WithWindows), ("show_hint", Settings.ShowHint), ("check_updates", Settings.CheckUpdates),
+        ("theme", Theme.Choice.ToString()), ("pair", Theme.Pair.Id), ("language", Speech.Choice.ToString()), ("shown_in", Speech.Russian ? "ru" : "en"),
+        ("animation", Settings.Animation), ("settings", Settings.Source));
+
     /// <summary>The start together with Windows. A trial copy does not touch it.</summary>
     internal bool WithWindows
     {
-        get => demo || Still ? pretended : StartupRegistration.IsEnabled();
+        get => Apart ? pretended : StartupRegistration.IsEnabled();
         set
         {
-            if (demo || Still) pretended = value;
-            else StartupRegistration.SetEnabled(value);
+            if (Apart) { pretended = value; return; }
+            var clock = Stopwatch.StartNew();
+            diary.Asked("autostart", StartupRegistration.SetEnabled(value) ? null : "Refused", clock.ElapsedMilliseconds, ("on", value));
         }
     }
 
@@ -114,19 +149,21 @@ internal sealed class App(bool demo, bool updated, OldCopy? old) : Application
     /// <returns>False when the disk did not take them.</returns>
     internal bool Reset()
     {
-        Settings = new();
+        Settings = new() { Source = "reset" };
         var saved = Settings.Save();
         if (WithWindows) WithWindows = false; // The line of another copy is not ours.
         Animations.User = Settings.Animation;
         Theme.Choose(ThemeChoice.System);
         Theme.ChoosePair(Theme.Flower.Pair ?? Theme.Flower.Id);
         Speech.Choose(LanguageChoice.System); // The last: the window reads everything again after it.
+        Chosen();
         return saved;
     }
 
     /// <summary>The cross only hides the window, so here everything is closed for good.</summary>
-    internal void End()
+    internal void End(string why)
     {
+        diary.Exit(why);
         closing = true;
         window?.CloseForGood();
         menu?.CloseForGood();
@@ -137,6 +174,7 @@ internal sealed class App(bool demo, bool updated, OldCopy? old) : Application
     protected override void OnExit(ExitEventArgs e)
     {
         closing = true;
+        deaf();
         window?.Stop();
         Services?.Dispose();
         power.Dispose();
@@ -153,7 +191,7 @@ internal sealed class App(bool demo, bool updated, OldCopy? old) : Application
         window?.ShowState();
         Fill();
         if (Still) return;
-        Services.Log(state);
+        Told();
         tray?.Update(Phrases.Tip(state));
         if (Settings.ShowHint || state == ProtectionState.Failed) Say(Phrases.State(state), Phrases.Hint(state));
     }
@@ -184,7 +222,7 @@ internal sealed class App(bool demo, bool updated, OldCopy? old) : Application
         [
             new(Protection.State == ProtectionState.On ? Phrases.Action(ProtectionState.On) : Phrases.Action(ProtectionState.Off), Protection.Toggle) { Icon = "power" },
             new(Speech.Text("menu.settings"), ShowWindow) { Icon = "settings", Dot = Services.HasUpdate ? Speech.Text("menu.new-version") : null },
-            new(Speech.Text("menu.exit"), End) { Separated = true },
+            new(Speech.Text("menu.exit"), () => End("person")) { Separated = true },
         ];
     }
 

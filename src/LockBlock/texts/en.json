@@ -8,7 +8,7 @@
   "app.name": "Busy Physalis",
   "app.own-name": "Physalis",
   "app.version": "Version {0}",
-  "feedback.journal": "The journal has only the times when protection went on and off, and errors. The program does not know what is on your screen.",
+  "feedback.journal": "The journal has the start and the exit, the chosen settings, when protection went on and off, locks and sleep, the answers of GitHub and their time, the version of Windows, the sizes of the screens and errors. There are no names, no paths and nothing of what is on your screen.",
   "hint.first": "Busy Physalis lives here",
   "hint.first-more": "While the lantern burns, the screen stays on. Click it to open the menu.",
   "hint.renamed": "LockBlock is now Busy Physalis",

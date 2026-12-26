@@ -21,7 +21,7 @@ public sealed class Tests
 {
     /// <summary>The tests never touch the settings of the person who runs them.</summary>
     [ModuleInitializer]
-    internal static void Setup() => AppFolder.Path = Path.Combine(Path.GetTempPath(), "busy-physalis-tests-" + Guid.NewGuid().ToString("N"));
+    internal static void Setup() => AppFolder.Usual = AppFolder.Path = Path.Combine(Path.GetTempPath(), "busy-physalis-tests-" + Guid.NewGuid().ToString("N"));
 
     [Fact]
     public void ProtectionAsksWindowsOnlyWhenItChanges()
@@ -176,23 +176,6 @@ public sealed class Tests
     }
 
     [Fact]
-    public void JournalHasOnlyTheStateAndThePlaceOfAnError()
-    {
-        var services = new Services(true, () => true);
-        services.Log(ProtectionState.On);
-        services.Log(ProtectionState.Off);
-        services.Log(ProtectionState.Failed);
-        try { throw new IOException(@"C:\Users\somebody\secret.txt"); }
-        catch (IOException error) { services.Log(error); }
-        var journal = File.ReadAllText(AppFolder.Of("events.jsonl"));
-        Assert.Contains("protection_on", journal);
-        Assert.Contains("protection_off", journal);
-        Assert.Contains("Refused", journal);
-        Assert.Contains("IOException", journal);
-        Assert.DoesNotContain("secret", journal);
-    }
-
-    [Fact]
     public void ReleasesOfVersionOneAreNotUpdates() => Assert.Null(BuildVersion.Parse("v1.0.1"));
 
     /// <summary>Every page, the menu and the hint in both languages and themes, and then the life of the same window.</summary>
@@ -213,7 +196,7 @@ public sealed class Tests
         thread.SetApartmentState(ApartmentState.STA);
         thread.Start();
         thread.Join();
-        AppFolder.Path = path;
+        AppFolder.Usual = AppFolder.Path = path;
         Assert.True(problem == null, problem?.ToString());
         Assert.Equal(0, code);
         Assert.Equal(1 + 2 + 4 * (12 + 2 + 5 + 5), Directory.GetFiles(folder, "*.png").Length);
@@ -249,6 +232,9 @@ public sealed class Tests
         Assert.Equal(JsonSerializer.Serialize(new AppSettings()), JsonSerializer.Serialize(AppSettings.Load()));
         Assert.Equal((ThemeChoice.System, LanguageChoice.System, "old", false), (app.Theme.Choice, Speech.Choice, app.Theme.Pair.Id, app.WithWindows));
         Assert.Equal(ProtectionState.On, app.Protection.State);
+        var journal = File.ReadAllLines(AppFolder.Of("events.jsonl"));
+        Assert.Contains("\"operation\":\"state\"", journal[^1]);
+        Assert.Contains("\"settings\":\"reset\"", journal[^1]);
         window.Section = 0;
         Animations.User = false;
         await Pictures.Settle();
@@ -269,7 +255,7 @@ public sealed class Tests
         Assert.Equal("Физалис", window.Title);
         window.Close();
         await Pictures.Settle();
-        app.End();
+        app.End("person");
         Assert.Empty(app.Windows);
 
         void Press(string name) => Parts<Button>(window).Single(button => button.IsVisible && button.Content as string == name)

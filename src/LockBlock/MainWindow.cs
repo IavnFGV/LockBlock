@@ -44,8 +44,8 @@ internal sealed class MainWindow : BusyGardenWindow
         var source = new UpdateSource(services.App, services.Checker)
         {
             Download = services.Download, Install = services.Install,
-            Daily = () => app.Settings.CheckUpdates, DailyChosen = on => { app.Settings.CheckUpdates = on; app.Settings.Save(); },
-            Close = () => { app.End(); return Task.CompletedTask; },
+            Daily = () => app.Settings.CheckUpdates, DailyChosen = on => { app.Settings.CheckUpdates = on; app.Keep(); },
+            Close = () => { app.End("update"); return Task.CompletedTask; },
             Installing = Unfolding.Movie(), Report = Write,
         };
         void Connect() => updates.Connect(source);
@@ -141,6 +141,7 @@ internal sealed class MainWindow : BusyGardenWindow
     {
         for (var i = 0; i < pages.Children.Count; i++) pages.Children[i].Visibility = i == Section ? Visibility.Visible : Visibility.Collapsed;
         if (IsVisible) header.PageChosen(Animations.Now);
+        if (pages.Children[Section] == feedback) app.Services.Gather();
         if (pages.Children[Section] == updates && !app.Demo && !app.Still) updates.Begin();
     }
 
@@ -195,7 +196,7 @@ internal sealed class MainWindow : BusyGardenWindow
         Draw(() =>
         {
             var pairs = new PairPicker(); // It has its language from the beginning.
-            pairs.Chosen += id => { app.Settings.Pair = id; app.Settings.Save(); };
+            pairs.Chosen += id => { app.Settings.Pair = id; app.Keep(); };
             colors.Child = pairs;
         });
         panel.Children.Add(colors);
@@ -299,7 +300,7 @@ internal sealed class MainWindow : BusyGardenWindow
         {
             if (read() == on) return;
             change(on);
-            app.Settings.Save();
+            app.Keep();
             check.IsChecked = read();
         }
         check.Checked += (_, _) => Take(true);
@@ -325,7 +326,7 @@ internal sealed class MainWindow : BusyGardenWindow
             {
                 if (value.Equals(read())) return;
                 choose(value);
-                app.Settings.Save();
+                app.Keep();
             };
             row.Children.Add(button);
         }
