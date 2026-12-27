@@ -73,9 +73,10 @@ public sealed class DiaryTests : IDisposable
     [Fact]
     public void StandPlaysWindowsAndHasItsOwnName()
     {
-        File.WriteAllText(Path.Combine(Directory.CreateDirectory(AppFolder.Path).FullName, "stand.json"), """{ "power_agrees": false, "power_ms": 1, "updates": "new", "updates_ms": 5 }""");
+        File.WriteAllText(Path.Combine(Directory.CreateDirectory(AppFolder.Path).FullName, "stand.json"), """{ "power_agrees": false, "power_ms": 1, "updates": "new", "updates_ms": 5, "window": true, "toggle_s": 60 }""");
         var stand = Stand.Read(AppFolder.Path);
         Assert.Equal((false, 1, "new", 5), (stand.Power(), stand.PowerMs, stand.Updates, stand.UpdatesMs));
+        Assert.Equal((true, 60), (stand.Window, stand.ToggleS));
         Assert.True(Stand.Read(Path.Combine(AppFolder.Path, "nothing")).Power());
         Assert.Equal(Stand.NameOf(AppFolder.Path), Stand.NameOf(AppFolder.Path.ToUpperInvariant() + "\\"));
         Assert.NotEqual(Stand.NameOf(AppFolder.Path), Stand.NameOf(AppFolder.Usual + "1"));
